@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Haru 2.5D - Limpio</title>
+  <style>
+    :root { color-scheme: dark; }
+    body { margin:0; background:#111; color:#eee; font-family: system-ui, -apple-system, Segoe UI, sans-serif; }
+    .app { display:grid; grid-template-columns:minmax(0,1fr) 330px; gap:16px; padding:16px; min-height:100vh; box-sizing:border-box; }
+    .stage { background:#0b0b0c; border:1px solid #2a2a2a; border-radius:14px; display:flex; align-items:center; justify-content:center; padding:12px; overflow:hidden; }
+    canvas { width:100%; max-width:860px; aspect-ratio:896/1200; height:auto; display:block; }
+    .panel { background:#1d1d1f; border:1px solid #2a2a2a; border-radius:14px; padding:14px; }
+    h1 { font-size:18px; margin:0 0 4px; } p,.small{font-size:12px;color:#bbb;line-height:1.4}
+    label{display:flex;justify-content:space-between;font-size:12px;margin:10px 0 4px} input[type=range]{width:100%}
+    button{width:100%;margin-top:8px;padding:9px 10px;border:0;border-radius:8px;background:#5aa27a;color:#08130d;font-weight:700;cursor:pointer}
+    code{background:#111;padding:2px 5px;border-radius:4px;font-size:12px}
+  </style>
+</head>
+<body>
+<div class="app">
+  <div class="stage"><canvas id="c"></canvas></div>
+  <aside class="panel">
+    <h1>Haru 2.5D (limpio)</h1>
+    <p>Base única: <code>profesora_apose_base.png</code>. Capas limpias generadas con rembg (isnet-anime), sin umbral global ni parches negros. No es Live2D <code>.moc3</code>.</p>
+    <label><span>Boca</span><span id="v-mouth">0.00</span></label><input id="mouth" type="range" min="0" max="1" step="0.01" value="0">
+    <label><span>Parpadeo</span><span id="v-blink">0.00</span></label><input id="blink" type="range" min="0" max="1" step="0.01" value="0">
+    <label><span>Cabeza Yaw</span><span id="v-yaw">0</span></label><input id="yaw" type="range" min="-25" max="25" step="1" value="0">
+    <label><span>Cabeza Pitch</span><span id="v-pitch">0</span></label><input id="pitch" type="range" min="-15" max="15" step="1" value="0">
+    <label><span>Cabeza Roll</span><span id="v-roll">0</span></label><input id="roll" type="range" min="-15" max="15" step="1" value="0">
+    <button id="mic">Mic lip-sync</button>
+    <p class="small">API: <code>haru.set({mouthOpen:0.8, headYaw:10, blink:1})</code></p>
+    <p class="small">Estado: <code id="status">cargando...</code></p>
+  </aside>
+</div>
+<script>
+(() => {
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+  const statusEl = document.getElementById('status');
+  const state = { mouthOpen:0, blink:0, headYaw:0, headPitch:0, headRoll:0, breath:0, autoBlink:true, autoBreath:true };
+  let coords=null, imgs={}, lastBlink=0, nextBlink=1800+Math.random()*3000;
+
+  const uiIds = [['mouth','mouthOpen','v-mouth',v=>(+v).toFixed(2)],['blink','blink','v-blink',v=>(+v).toFixed(2)],['yaw','headYaw','v-yaw',v=>Math.round(v)],['pitch','headPitch','v-pitch',v=>Math.round(v)],['roll','headRoll','v-roll',v=>Math.round(v)]];
+  function syncUI(){ uiIds.forEach(([id,k,l,f])=>{document.getElementById(id).value=state[k]; document.getElementById(l).textContent=f(state[k]);}); }
+  uiIds.forEach(([id,k])=>document.getElementById(id).addEventListener('input',e=>{state[k]=parseFloat(e.target.value); syncUI();}));
+
+  function loadImage(src){ return new Promise((res,rej)=>{ const i=new Image(); i.onload=()=>res(i); i.onerror=()=>rej(new Error(src)); i.src=src; }); }
+
+  async function loadAll(){
+    coords = await (await fetch('../capas_limpias/coords.json')).json();
+    canvas.width = coords.canvas.w; canvas.height = coords.canvas.h;
+    for (const k of Object.keys(coords)) {
+      if (k==='canvas') continue;
+      const c = coords[k];
+      try { imgs[k] = await loadImage('../' + c.file); } catch(e){ console.warn(e.message); }
+    }
+    statusEl.textContent = 'listo';
+  }
+
+  function drawLayer(key, opts={}){
+    const c = coords[key], im = imgs[key];
+    if (!c || !im) return;
+    const alpha = opts.alpha ?? 1;
+    if (alpha <= 0.001) return;
+    const ox = opts.ox ?? (c.x + c.w/2);
+    const oy = opts.oy ?? (c.y + c.h/2);
+    const dx = opts.dx ?? 0, dy = opts.dy ?? 0, rot = opts.rot ?? 0;
+    const sx = opts.sx ?? 1, sy = opts.sy ?? 1;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.translate(ox+dx, oy+dy);
+    ctx.rotate(rot*Math.PI/180);
+    ctx.scale(sx,sy);
+    ctx.translate(-ox,-oy);
+    ctx.drawImage(im, c.x, c.y, c.w, c.h);
+    ctx.restore();
+  }
+
+  function update(t){
+    if (!coords) { requestAnimationFrame(update); return; }
+    if (state.autoBreath) state.breath = (Math.sin(t/950)+1)/2;
+    if (state.autoBlink && t-lastBlink>nextBlink){
+      state.blink=1; setTimeout(()=>{state.blink=0; syncUI();},110);
+      if(Math.random()<0.18) setTimeout(()=>{state.blink=1; setTimeout(()=>{state.blink=0; syncUI();},80); syncUI();},180);
+      lastBlink=t; nextBlink=2200+Math.random()*3500;
+    }
+    syncUI();
+
+    const breath = state.breath;
+    const breathDy = -breath*1.5;
+    const breathS = 1 + breath*0.003;
+    const yaw=state.headYaw, pitch=state.headPitch, roll=state.headRoll;
+    const hdx = yaw*0.45, hdy = pitch*0.45;
+
+    // Pivot cabeza: cerca del cuello/base de la cabeza
+    const hc = coords.cabeza;
+    const headOx = hc.x + hc.w/2;
+    const headOy = hc.y + hc.h*0.88;
+
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    // Z-order: base -> cabeza -> ojos -> boca
+    drawLayer('cuerpo_completo_base', { dy: breathDy, sx:breathS, sy:breathS, ox: canvas.width/2, oy: canvas.height*0.75 });
+    drawLayer('cabeza', { dx:hdx, dy:hdy+breathDy, rot:roll, ox:headOx, oy:headOy });
+    drawLayer('parche_ojos', { dx:hdx, dy:hdy+breathDy, rot:roll, ox:headOx, oy:headOy, alpha: Math.min(1,Math.max(0,state.blink)) });
+    // Boca: escala vertical suave según mouthOpen, sin duplicar mandíbula
+    const mouthOpen = Math.min(1,Math.max(0,state.mouthOpen));
+    const mc = coords.parche_boca;
+    const mouthOx = mc.x + mc.w/2;
+    const mouthOy = mc.y + mc.h*0.35;
+    drawLayer('parche_boca', { dx:hdx, dy:hdy+breathDy + mouthOpen*1.5, rot:roll, ox:headOx, oy:headOy, sx:1+mouthOpen*0.05, sy:1-mouthOpen*0.18, alpha: 0.15 + mouthOpen*0.85 });
+
+    requestAnimationFrame(update);
+  }
+
+  window.haru = {
+    set(patch={}){ Object.assign(state, patch); syncUI(); return {...state}; },
+    getState(){ return {...state}; },
+    get state(){ return {...state}; }
+  };
+
+  document.getElementById('mic').onclick = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({audio:true});
+      const ac = new (window.AudioContext||window.webkitAudioContext)();
+      const srcN = ac.createMediaStreamSource(stream);
+      const an = ac.createAnalyser(); an.fftSize=256; srcN.connect(an);
+      const data = new Uint8Array(an.frequencyBinCount);
+      let smooth=0;
+      const tick=()=>{ an.getByteTimeDomainData(data); let sum=0; for(let i=0;i<data.length;i++){const n=(data[i]-128)/128; sum+=n*n;} const rms=Math.sqrt(sum/data.length); let target=Math.min(1,Math.max(0,rms*4)); if(target<0.08) target=0; smooth+=(target-smooth)*0.35; state.mouthOpen=smooth; requestAnimationFrame(tick); };
+      tick(); statusEl.textContent='mic activo';
+    } catch(e){ statusEl.textContent='mic error: '+e.message; }
+  };
+
+  loadAll().then(()=>requestAnimationFrame(update)).catch(e=>{ console.error(e); statusEl.textContent='error: '+e.message; });
+})();
+</script>
+</body>
+</html>

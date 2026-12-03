@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Haru Live2D host</title>
+  <style>
+    html, body { margin: 0; padding: 0; background: transparent; overflow: hidden; }
+    canvas { display: block; width: 100%; height: 100%; }
+  </style>
+  <!-- Estos runtime son opcionales: si el usuario los añade en assets/avatar/, el modelo se carga. -->
+  <script src="pixi.min.js"></script>
+  <script src="live2d.min.js"></script>
+  <script src="pixi-live2d-display.min.js"></script>
+  <script src="avatar_engine.js"></script>
+</head>
+<body>
+<script>
+  (function () {
+    window.HaruModelCandidates = window.HaruModelCandidates || [];
+    function report(ok, path) {
+      if (window.Android && window.Android.onModelResult) {
+        window.Android.onModelResult(ok, path || '');
+      }
+    }
+    window.HaruAvatarBridge.onParameterChange(function (name, value) {
+      if (name === 'modelLoaded') report(true, value);
+      if (name === 'modelLoadFailed') report(false, value);
+    });
+    if (window.Android && window.Android.ready) window.Android.ready();
+  })();
+</script>
+</body>
+</html>

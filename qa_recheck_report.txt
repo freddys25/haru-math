@@ -1,0 +1,182 @@
+EXPECTATIONS_OK 50
+ADB_OK 192.168.250.4:44647 state=device
+INSTALL_SKIPPED
+APP_READY APP_PID=14865
+START_LEVEL=1
+11-28 22:20:27.759 14865 14865 I HaruDebug: QA_OPEN level=N1 id=1.1 title=Cero, uno y dos kind=LESSON scaffold=FULL_TRACE exercises=5
+LEVEL_OK N1 id=1.1 kind=LESSON scaffold=FULL_TRACE exercises=5
+--- VOICE_TEST N1 ---
+11-28 22:20:43.476 14865 14865 I HaruDebug: QA_VOSK transcript= note=Espera a que Haru termine de hablar; así evitamos el eco.
+11-28 22:20:45.421 14865 14865 I HaruDebug: QA_GEMINI latency_ms=1943 emotion=ANIMO_CURIOSO raw=[EMOCION:animo_curioso] ¡Hola, amiguito! Para saber cuántos objetos hay, mira muy bien la pantalla y ve tocando cada uno con tu dedito mientras cuentas despacito. ¿Cuántos ves soli text=¡Hola, amiguito! Para saber cuántos objetos hay, mira muy bien la pantalla y ve tocando cada uno con tu dedito mientras cuentas despacito. ¿Cuántos ves solitos por ahí?
+11-28 22:20:45.422 14865 14865 I HaruDebug: QA_GEMINI tag_valid=true spoiler=false latency_ms=1943 emotion=ANIMO_CURIOSO
+11-28 22:20:45.639 14865 14865 I HaruDebug: QA_TTS engine=ELEVEN_LABS female=true mouth_max=0.5 emotion=ANIMO_CURIOSO
+11-28 22:20:45.641 14865 14865 I HaruDebug: QA_VOICE_INTERRUPT state=IDLE speaking=false
+11-28 22:20:45.641 14865 14865 I HaruDebug: QA_VOICE_RESULT ok=true vosk=true gemini_ms=1943 tts=ELEVEN_LABS
+VOICE_OK N1
+11-28 22:20:46.638 14865 14865 I HaruDebug: QA_OPEN level=N2 id=1.2 title=Tres, cuatro y cinco kind=LESSON scaffold=FULL_TRACE exercises=5
+LEVEL_OK N2 id=1.2 kind=LESSON scaffold=FULL_TRACE exercises=5
+11-28 22:20:52.132 14865 14865 I HaruDebug: QA_OPEN level=N3 id=1.3 title=Repaso del 0 al 5 kind=LESSON scaffold=FULL_TRACE exercises=5
+LEVEL_OK N3 id=1.3 kind=LESSON scaffold=FULL_TRACE exercises=5
+11-28 22:20:58.521 14865 14865 I HaruDebug: QA_OPEN level=N4 id=1.4 title=Seis y siete: cinco más uno y cinco más dos kind=LESSON scaffold=FULL_TRACE exercises=5
+LEVEL_OK N4 id=1.4 kind=LESSON scaffold=FULL_TRACE exercises=5
+11-28 22:21:04.827 14865 14865 I HaruDebug: QA_OPEN level=N5 id=1.5 title=Ocho y nueve kind=LESSON scaffold=FULL_TRACE exercises=5
+LEVEL_OK N5 id=1.5 kind=LESSON scaffold=FULL_TRACE exercises=5
+11-28 22:21:11.378 14865 14865 I HaruDebug: QA_OPEN level=N6 id=1.6 title=Conteo inverso y secuencias 0–9 kind=LESSON scaffold=FAINT_HINT exercises=5
+LEVEL_OK N6 id=1.6 kind=LESSON scaffold=FAINT_HINT exercises=5
+11-28 22:21:18.196 14865 14865 I HaruDebug: QA_OPEN level=N7 id=1.7 title=El diez y las decenas exactas kind=LESSON scaffold=FAINT_HINT exercises=5
+LEVEL_OK N7 id=1.7 kind=LESSON scaffold=FAINT_HINT exercises=5
+11-28 22:21:24.373 14865 14865 I HaruDebug: QA_OPEN level=N8 id=1.8 title=Números de dos cifras 11–99 kind=LESSON scaffold=FAINT_HINT exercises=5
+LEVEL_OK N8 id=1.8 kind=LESSON scaffold=FAINT_HINT exercises=5
+11-28 22:21:30.264 14865 14865 I HaruDebug: QA_OPEN level=N9 id=1.9 title=Laboratorio 1: Taller de Cantidades kind=LAB scaffold=FREE_DRAW exercises=1
+--- LAB_TEST N9 U1 ---
+LAB_PANEL_OK U1 intro=¡Bienvenido a nuestro primer laboratorio! Toca los botones para 
+11-28 22:21:49.262 14865 14865 I HaruDebug: QA_AVATAR_STATE interaction=LISTENING emotion=ANIMO_CURIOSO speaking=false
+LAB_INTERACTION_OK burbuja=¡Has formado diez: uno decena y cero unidades sueltas!
+LAB_OK N9 panel, controles, burbuja y avatar verificados, 0 errores
+LEVEL_OK N9 id=1.9 kind=LAB scaffold=FREE_DRAW exercises=1
+11-28 22:22:00.027 14865 14865 I HaruDebug: QA_OPEN level=N10 id=1.10 title=Cofre Unidad 1: Desafío del Explorador Numérico kind=CHEST_BOSS scaffold=FREE_DRAW exercises=8
+LEVEL_OK N10 id=1.10 kind=CHEST_BOSS scaffold=FREE_DRAW exercises=8
+CHEST_OK N10 cofre procedural y avatar sin solape, 0 errores
+UNIT_OK U1 niveles 1–10 verificados
+11-28 22:22:10.315 14865 14865 I HaruDebug: QA_OPEN level=N11 id=2.1 title=Sumar uno y dos con los dedos kind=LESSON scaffold=FULL_TRACE exercises=5
+LEVEL_OK N11 id=2.1 kind=LESSON scaffold=FULL_TRACE exercises=5
+11-28 22:22:20.384 14865 14865 I HaruDebug: QA_OPEN level=N12 id=2.2 title=Sumas amigables hasta 8 kind=LESSON scaffold=FULL_TRACE exercises=5
+LEVEL_OK N12 id=2.2 kind=LESSON scaffold=FULL_TRACE exercises=5
+11-28 22:22:28.934 14865 14865 I HaruDebug: QA_OPEN level=N13 id=2.3 title=Cinco dedos más: sumas hasta 10 kind=LESSON scaffold=FULL_TRACE exercises=5
+LEVEL_OK N13 id=2.3 kind=LESSON scaffold=FULL_TRACE exercises=5
+11-28 22:22:36.422 14865 14865 I HaruDebug: QA_OPEN level=N14 id=2.4 title=Amigos del 10 kind=LESSON scaffold=FAINT_HINT exercises=5
+LEVEL_OK N14 id=2.4 kind=LESSON scaffold=FAINT_HINT exercises=5
+11-28 22:22:42.472 14865 14865 I HaruDebug: QA_OPEN level=N15 id=2.5 title=Conmutativa, parte 1: el orden no cambia kind=LESSON scaffold=FAINT_HINT exercises=5
+LEVEL_OK N15 id=2.5 kind=LESSON scaffold=FAINT_HINT exercises=5
+--- VOICE_TEST N15 ---
+11-28 22:22:59.266 14865 14865 I HaruDebug: QA_AVATAR_STATE interaction=LISTENING emotion=ANIMO_CURIOSO speaking=false
+11-28 22:22:59.620 14865 14865 I HaruDebug: QA_VOSK transcript= note=Haru seguía hablando. Inténtalo ahora.
+11-28 22:23:00.773 14865 14865 I HaruDebug: QA_GEMINI latency_ms=1152 emotion=ANIMO_CURIOSO raw=[EMOCION:animo_curioso] ¡Hola, amiguito! Para hacer esta cuenta, imagina que pones 2 deditos en una mano y 7 deditos en la otra, y luego los juntas todos para ver cuántos hay en to text=¡Hola, amiguito! Para hacer esta cuenta, imagina que pones 2 deditos en una mano y 7 deditos en la otra, y luego los juntas todos para ver cuántos hay en total. ¡Haz lo mismo con l
+11-28 22:23:00.774 14865 14865 I HaruDebug: QA_GEMINI tag_valid=true spoiler=false latency_ms=1152 emotion=ANIMO_CURIOSO
+11-28 22:23:01.085 14865 14865 I HaruDebug: QA_TTS engine=ELEVEN_LABS female=true mouth_max=0.5 emotion=ANIMO_CURIOSO
+11-28 22:23:01.087 14865 14865 I HaruDebug: QA_VOICE_INTERRUPT state=IDLE speaking=false
+11-28 22:23:01.087 14865 14865 I HaruDebug: QA_VOICE_RESULT ok=true vosk=true gemini_ms=1152 tts=ELEVEN_LABS
+VOICE_OK N15
+11-28 22:23:02.003 14865 14865 I HaruDebug: QA_OPEN level=N16 id=2.6 title=Conmutativa, parte 2: empieza por el mayor kind=LESSON scaffold=FAINT_HINT exercises=5
+LEVEL_OK N16 id=2.6 kind=LESSON scaffold=FAINT_HINT exercises=5
+11-28 22:23:08.595 14865 14865 I HaruDebug: QA_OPEN level=N17 id=2.7 title=Sumas de dos cifras sin llevada kind=LESSON scaffold=FREE_DRAW exercises=5
+LEVEL_OK N17 id=2.7 kind=LESSON scaffold=FREE_DRAW exercises=5
+11-28 22:23:17.890 14865 14865 I HaruDebug: QA_OPEN level=N18 id=2.8 title=Sumas con acarreo kind=LESSON scaffold=FREE_DRAW exercises=5
+LEVEL_OK N18 id=2.8 kind=LESSON scaffold=FREE_DRAW exercises=5
+11-28 22:23:26.510 14865 14865 I HaruDebug: QA_OPEN level=N19 id=2.9 title=Laboratorio 2: Balanza de Sumas kind=LAB scaffold=FREE_DRAW exercises=1
+--- LAB_TEST N19 U2 ---
+LAB_PANEL_OK U2 intro=¡Bienvenido al Laboratorio de la Balanza! Pon bloques en ambos p
+11-28 22:23:44.022 14865 14865 I HaruDebug: QA_AVATAR_STATE interaction=LISTENING emotion=ANIMO_CURIOSO speaking=false
+LAB_INTERACTION_OK burbuja=tres más cuatro y cuatro más tres pesan lo mismo. Mira la balanz
+LAB_OK N19 panel, controles, burbuja y avatar verificados, 0 errores
+LEVEL_OK N19 id=2.9 kind=LAB scaffold=FREE_DRAW exercises=1
+11-28 22:23:55.104 14865 14865 I HaruDebug: QA_OPEN level=N20 id=2.10 title=Cofre Unidad 2: Maestro de la Suma kind=CHEST_BOSS scaffold=FREE_DRAW exercises=8
+LEVEL_OK N20 id=2.10 kind=CHEST_BOSS scaffold=FREE_DRAW exercises=8
+CHEST_OK N20 cofre procedural y avatar sin solape, 0 errores
+UNIT_OK U2 niveles 11–20 verificados
+11-28 22:24:10.029 14865 14865 I HaruDebug: QA_OPEN level=N21 id=3.1 title=Quitar uno y dos kind=LESSON scaffold=FULL_TRACE exercises=5
+LEVEL_OK N21 id=3.1 kind=LESSON scaffold=FULL_TRACE exercises=5
+11-28 22:24:18.015 14865 14865 I HaruDebug: QA_OPEN level=N22 id=3.2 title=Restas básicas hasta 10 kind=LESSON scaffold=FULL_TRACE exercises=5
+LEVEL_OK N22 id=3.2 kind=LESSON scaffold=FULL_TRACE exercises=5
+11-28 22:24:26.096 14865 14865 I HaruDebug: QA_OPEN level=N23 id=3.3 title=El orden sí importa, parte 1 kind=LESSON scaffold=FAINT_HINT exercises=5
+LEVEL_OK N23 id=3.3 kind=LESSON scaffold=FAINT_HINT exercises=5
+11-28 22:24:32.758 14865 14865 I HaruDebug: QA_OPEN level=N24 id=3.4 title=Restas de dos cifras sin llevada kind=LESSON scaffold=FAINT_HINT exercises=5
+LEVEL_OK N24 id=3.4 kind=LESSON scaffold=FAINT_HINT exercises=5
+11-28 22:24:40.745 14865 14865 I HaruDebug: QA_OPEN level=N25 id=3.5 title=Restas con llevada kind=LESSON scaffold=FAINT_HINT exercises=5
+LEVEL_OK N25 id=3.5 kind=LESSON scaffold=FAINT_HINT exercises=5
+11-28 22:24:48.404 14865 14865 I HaruDebug: QA_OPEN level=N26 id=3.6 title=El signo negativo a la izquierda kind=LESSON scaffold=FREE_DRAW exercises=5
+LEVEL_OK N26 id=3.6 kind=LESSON scaffold=FREE_DRAW exercises=5
+11-28 22:24:56.702 14865 14865 I HaruDebug: QA_OPEN level=N27 id=3.7 title=Restas que cruzan el cero kind=LESSON scaffold=FREE_DRAW exercises=5
+LEVEL_OK N27 id=3.7 kind=LESSON scaffold=FREE_DRAW exercises=5
+--- VOICE_TEST N27 ---
+11-28 22:25:14.006 14865 14865 I HaruDebug: QA_VOSK transcript= note=Espera a que Haru termine de hablar; así evitamos el eco.
+11-28 22:25:15.394 14865 14865 I HaruDebug: QA_GEMINI latency_ms=1386 emotion=ANIMO_CURIOSO raw=[EMOCION:animo_curioso] ¡Hola! Imagina que tienes 4 caramelos y te comes 7, así que primero gastas tus 4 y luego pides 3 prestados. Toma tu cuaderno, dibuja una recta numérica y da text=¡Hola! Imagina que tienes 4 caramelos y te comes 7, así que primero gastas tus 4 y luego pides 3 prestados. Toma tu cuaderno, dibuja una recta numérica y da esos pasos hacia la izq
+11-28 22:25:15.395 14865 14865 I HaruDebug: QA_GEMINI tag_valid=true spoiler=false latency_ms=1386 emotion=ANIMO_CURIOSO
+11-28 22:25:15.717 14865 14865 I HaruDebug: QA_TTS engine=ELEVEN_LABS female=true mouth_max=0.7262251 emotion=ANIMO_CURIOSO
+11-28 22:25:15.762 14865 14865 I HaruDebug: QA_VOICE_INTERRUPT state=IDLE speaking=false
+11-28 22:25:15.762 14865 14865 I HaruDebug: QA_VOICE_RESULT ok=true vosk=true gemini_ms=1386 tts=ELEVEN_LABS
+VOICE_OK N27
+11-28 22:25:17.007 14865 14865 I HaruDebug: QA_OPEN level=N28 id=3.8 title=Mixtos positivos y negativos kind=LESSON scaffold=FREE_DRAW exercises=5
+LEVEL_OK N28 id=3.8 kind=LESSON scaffold=FREE_DRAW exercises=5
+11-28 22:25:22.821 14865 14865 I HaruDebug: QA_OPEN level=N29 id=3.9 title=Laboratorio 3: Explorador Positivo y Negativo kind=LAB scaffold=FREE_DRAW exercises=1
+--- LAB_TEST N29 U3 ---
+LAB_PANEL_OK U3 intro=¡Bienvenido al Laboratorio de la Recta Numérica! Mueve la ficha 
+11-28 22:25:39.989 14865 14865 I HaruDebug: QA_AVATAR_STATE interaction=LISTENING emotion=ANIMO_CURIOSO speaking=false
+LAB_INTERACTION_OK burbuja=Has caminado cinco pasos hacia la derecha: los números crecen.
+LAB_OK N29 panel, controles, burbuja y avatar verificados, 0 errores
+LEVEL_OK N29 id=3.9 kind=LAB scaffold=FREE_DRAW exercises=1
+11-28 22:25:50.477 14865 14865 I HaruDebug: QA_OPEN level=N30 id=3.10 title=Cofre Unidad 3: Guardián del Signo Menos kind=CHEST_BOSS scaffold=FREE_DRAW exercises=8
+LEVEL_OK N30 id=3.10 kind=CHEST_BOSS scaffold=FREE_DRAW exercises=8
+CHEST_OK N30 cofre procedural y avatar sin solape, 0 errores
+UNIT_OK U3 niveles 21–30 verificados
+11-28 22:25:59.826 14865 14865 I HaruDebug: QA_OPEN level=N31 id=4.1 title=Anatomía de A × B kind=LESSON scaffold=FAINT_HINT exercises=5
+LEVEL_OK N31 id=4.1 kind=LESSON scaffold=FAINT_HINT exercises=5
+11-28 22:26:08.277 14865 14865 I HaruDebug: QA_OPEN level=N32 id=4.2 title=Suma repetida y multiplicación kind=LESSON scaffold=FAINT_HINT exercises=5
+LEVEL_OK N32 id=4.2 kind=LESSON scaffold=FAINT_HINT exercises=5
+11-28 22:26:15.066 14865 14865 I HaruDebug: QA_OPEN level=N33 id=4.3 title=Tablas amigables: el 2 y el 4 kind=LESSON scaffold=FREE_DRAW exercises=5
+LEVEL_OK N33 id=4.3 kind=LESSON scaffold=FREE_DRAW exercises=5
+11-28 22:26:21.842 14865 14865 I HaruDebug: QA_OPEN level=N34 id=4.4 title=El 8 como doble del 4 kind=LESSON scaffold=FREE_DRAW exercises=5
+LEVEL_OK N34 id=4.4 kind=LESSON scaffold=FREE_DRAW exercises=5
+11-28 22:26:29.736 14865 14865 I HaruDebug: QA_OPEN level=N35 id=4.5 title=Tablas redondeables: el 5 y el 10 kind=LESSON scaffold=FREE_DRAW exercises=5
+LEVEL_OK N35 id=4.5 kind=LESSON scaffold=FREE_DRAW exercises=5
+11-28 22:26:38.480 14865 14865 I HaruDebug: QA_OPEN level=N36 id=4.6 title=Tablas intermedias: el 3 y el 6 kind=LESSON scaffold=FREE_DRAW exercises=5
+LEVEL_OK N36 id=4.6 kind=LESSON scaffold=FREE_DRAW exercises=5
+11-28 22:26:46.071 14865 14865 I HaruDebug: QA_OPEN level=N37 id=4.7 title=Números difíciles 1: tablas del 7 y del 8 kind=LESSON scaffold=FREE_DRAW exercises=5
+LEVEL_OK N37 id=4.7 kind=LESSON scaffold=FREE_DRAW exercises=5
+--- VOICE_TEST N37 ---
+11-28 22:27:04.069 14865 14865 I HaruDebug: QA_VOSK transcript= note=Espera a que Haru termine de hablar; así evitamos el eco.
+11-28 22:27:05.144 14865 14865 I HaruDebug: QA_GEMINI latency_ms=1073 emotion=ANIMO_CURIOSO raw=[EMOCION:animo_curioso] ¡Hola! Qué alegría verte por aquí con tantas ganas de aprender. Para resolver esta multiplicación difícil, toma tu cuaderno y lápiz, y dibuja siete grupos c text=¡Hola! Qué alegría verte por aquí con tantas ganas de aprender. Para resolver esta multiplicación difícil, toma tu cuaderno y lápiz, y dibuja siete grupos con ocho puntitos en cada
+11-28 22:27:05.144 14865 14865 I HaruDebug: QA_GEMINI tag_valid=true spoiler=false latency_ms=1073 emotion=ANIMO_CURIOSO
+11-28 22:27:05.460 14865 14865 I HaruDebug: QA_TTS engine=ELEVEN_LABS female=true mouth_max=0.7194253 emotion=ANIMO_CURIOSO
+11-28 22:27:05.511 14865 14865 I HaruDebug: QA_VOICE_INTERRUPT state=IDLE speaking=false
+11-28 22:27:05.511 14865 14865 I HaruDebug: QA_VOICE_RESULT ok=true vosk=true gemini_ms=1073 tts=ELEVEN_LABS
+VOICE_OK N37
+11-28 22:27:06.724 14865 14865 I HaruDebug: QA_OPEN level=N38 id=4.8 title=Números difíciles 2: tabla del 9 kind=LESSON scaffold=FREE_DRAW exercises=5
+LEVEL_OK N38 id=4.8 kind=LESSON scaffold=FREE_DRAW exercises=5
+11-28 22:27:14.950 14865 14865 I HaruDebug: QA_OPEN level=N39 id=4.9 title=Laboratorio 4: Fábrica de Grupos kind=LAB scaffold=FREE_DRAW exercises=1
+--- LAB_TEST N39 U4 ---
+LAB_PANEL_OK U4 intro=¡Bienvenido a la Fábrica de Grupos! Cambia el número de filas y 
+11-28 22:27:30.157 14865 14865 I HaruDebug: QA_AVATAR_STATE interaction=LISTENING emotion=ANIMO_CURIOSO speaking=false
+LAB_INTERACTION_OK burbuja=tres por cuatro también da doce bloques. Al girar la cuadrícula 
+LAB_OK N39 panel, controles, burbuja y avatar verificados, 0 errores
+LEVEL_OK N39 id=4.9 kind=LAB scaffold=FREE_DRAW exercises=1
+11-28 22:27:39.836 14865 14865 I HaruDebug: QA_OPEN level=N40 id=4.10 title=Cofre Unidad 4: Campeón de las Tablas kind=CHEST_BOSS scaffold=FREE_DRAW exercises=8
+LEVEL_OK N40 id=4.10 kind=CHEST_BOSS scaffold=FREE_DRAW exercises=8
+CHEST_OK N40 cofre procedural y avatar sin solape, 0 errores
+UNIT_OK U4 niveles 31–40 verificados
+11-28 22:27:47.804 14865 14865 I HaruDebug: QA_OPEN level=N41 id=5.1 title=¿Qué es dividir? kind=LESSON scaffold=FAINT_HINT exercises=5
+LEVEL_OK N41 id=5.1 kind=LESSON scaffold=FAINT_HINT exercises=5
+11-28 22:27:53.944 14865 14865 I HaruDebug: QA_OPEN level=N42 id=5.2 title=La división como operación inversa kind=LESSON scaffold=FAINT_HINT exercises=5
+LEVEL_OK N42 id=5.2 kind=LESSON scaffold=FAINT_HINT exercises=5
+11-28 22:28:00.109 14865 14865 I HaruDebug: QA_OPEN level=N43 id=5.3 title=Divisiones exactas ÷2 y ÷5 kind=LESSON scaffold=FREE_DRAW exercises=5
+LEVEL_OK N43 id=5.3 kind=LESSON scaffold=FREE_DRAW exercises=5
+11-28 22:28:06.760 14865 14865 I HaruDebug: QA_OPEN level=N44 id=5.4 title=Divisiones exactas con divisores 3, 4, 6, 7, 8 y 9 kind=LESSON scaffold=FREE_DRAW exercises=5
+LEVEL_OK N44 id=5.4 kind=LESSON scaffold=FREE_DRAW exercises=5
+11-28 22:28:13.407 14865 14865 I HaruDebug: QA_OPEN level=N45 id=5.5 title=Notaciones ÷ y / kind=LESSON scaffold=FREE_DRAW exercises=5
+LEVEL_OK N45 id=5.5 kind=LESSON scaffold=FREE_DRAW exercises=5
+11-28 22:28:20.087 14865 14865 I HaruDebug: QA_OPEN level=N46 id=5.6 title=Práctica mixta de ambas notaciones kind=LESSON scaffold=FREE_DRAW exercises=5
+LEVEL_OK N46 id=5.6 kind=LESSON scaffold=FREE_DRAW exercises=5
+11-28 22:28:26.694 14865 14865 I HaruDebug: QA_OPEN level=N47 id=5.7 title=Introducción a las fracciones kind=LESSON scaffold=FREE_DRAW exercises=5
+LEVEL_OK N47 id=5.7 kind=LESSON scaffold=FREE_DRAW exercises=5
+--- VOICE_TEST N47 ---
+11-28 22:28:43.305 14865 14865 I HaruDebug: QA_VOSK transcript= note=Espera a que Haru termine de hablar; así evitamos el eco.
+11-28 22:28:44.394 14865 14865 I HaruDebug: QA_GEMINI latency_ms=1087 emotion=ANIMO_CURIOSO raw=[EMOCION:animo_curioso] ¡Hola! Imagina que tenemos un pastel rico dividido en tres porciones iguales y nos comemos una sola rodaja. El número de abajo de tu fracción nos dice cuánt text=¡Hola! Imagina que tenemos un pastel rico dividido en tres porciones iguales y nos comemos una sola rodaja. El número de abajo de tu fracción nos dice cuántas partes hay en total, 
+11-28 22:28:44.395 14865 14865 I HaruDebug: QA_GEMINI tag_valid=true spoiler=false latency_ms=1087 emotion=ANIMO_CURIOSO
+11-28 22:28:44.708 14865 14865 I HaruDebug: QA_TTS engine=ELEVEN_LABS female=true mouth_max=0.7159422 emotion=ANIMO_CURIOSO
+11-28 22:28:44.745 14865 14865 I HaruDebug: QA_VOICE_INTERRUPT state=IDLE speaking=false
+11-28 22:28:44.745 14865 14865 I HaruDebug: QA_VOICE_RESULT ok=true vosk=true gemini_ms=1087 tts=ELEVEN_LABS
+VOICE_OK N47
+11-28 22:28:46.628 14865 14865 I HaruDebug: QA_OPEN level=N48 id=5.8 title=Fracciones como división indicada kind=LESSON scaffold=FREE_DRAW exercises=5
+LEVEL_OK N48 id=5.8 kind=LESSON scaffold=FREE_DRAW exercises=5
+11-28 22:28:52.361 14865 14865 I HaruDebug: QA_OPEN level=N49 id=5.9 title=Laboratorio 5: Cortador de Fracciones y Reparto kind=LAB scaffold=FREE_DRAW exercises=1
+--- LAB_TEST N49 U5 ---
+LAB_PANEL_OK U5 intro=¡Bienvenido al Laboratorio de Fracciones! Elige en cuántas parte
+11-28 22:29:09.257 14865 14865 I HaruDebug: QA_AVATAR_STATE interaction=LISTENING emotion=ANIMO_CURIOSO speaking=false
+LAB_INTERACTION_OK burbuja=uno dividido entre cuatro: repartes uno entre cuatro partes igua
+LAB_OK N49 panel, controles, burbuja y avatar verificados, 0 errores
+LEVEL_OK N49 id=5.9 kind=LAB scaffold=FREE_DRAW exercises=1
+11-28 22:29:18.835 14865 14865 I HaruDebug: QA_OPEN level=N50 id=5.10 title=Cofre Final: Gran Graduación Matemática con Haru kind=CHEST_BOSS scaffold=FREE_DRAW exercises=8
+LEVEL_OK N50 id=5.10 kind=CHEST_BOSS scaffold=FREE_DRAW exercises=8
+CHEST_OK N50 cofre procedural y avatar sin solape, 0 errores
+UNIT_OK U5 niveles 41–50 verificados
+ALL_50_OK niveles 1–50, 5 pruebas de voz, 0 errores

@@ -1,0 +1,34 @@
+{
+  "canvas": {
+    "w": 896,
+    "h": 1200
+  },
+  "cuerpo_completo_base": {
+    "x": 0,
+    "y": 0,
+    "w": 896,
+    "h": 1200,
+    "file": "capas_limpias/cuerpo_completo_base.png"
+  },
+  "cabeza": {
+    "x": 300,
+    "y": 28,
+    "w": 302,
+    "h": 395,
+    "file": "capas_limpias/cabeza.png"
+  },
+  "parche_boca": {
+    "x": 388,
+    "y": 250,
+    "w": 125,
+    "h": 99,
+    "file": "capas_limpias/parche_boca.png"
+  },
+  "parche_ojos": {
+    "x": 345,
+    "y": 164,
+    "w": 219,
+    "h": 121,
+    "file": "capas_limpias/parche_ojos.png"
+  }
+}

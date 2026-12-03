@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <application
+        android:allowBackup="false"
+        android:icon="@drawable/haru_icon"
+        android:label="Haru Math"
+        android:supportsRtl="true"
+        android:theme="@style/Theme.HaruMath">
+
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Receiver de debug para forzar estados de avatar en desarrollo -->
+        <receiver
+            android:name=".ui.avatar.DebugAvatarReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.harumath.DEBUG_AVATAR_STATE" />
+                <action android:name="com.haru.math.RESET_AVATAR_STATE" />
+                <action android:name="com.haru.math.SET_AVATAR_STATE" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

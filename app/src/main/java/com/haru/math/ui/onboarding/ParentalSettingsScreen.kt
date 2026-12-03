@@ -1,0 +1,246 @@
+package com.haru.math.ui.onboarding
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.Button
+import androidx.compose.material.Card
+import androidx.compose.material.DropdownMenu
+import androidx.compose.material.DropdownMenuItem
+import androidx.compose.material.MaterialTheme
+import androidx.compose.material.OutlinedTextField
+import androidx.compose.material.Switch
+import androidx.compose.material.Text
+import androidx.compose.material.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.unit.dp
+import com.haru.math.domain.curriculum.LevelSpec
+import com.haru.math.state.OnboardingUiState
+import com.haru.math.ui.components.Duolingo3DButton
+
+/**
+ * Contenido parental reutilizable: se muestra en el onboarding y, protegido por PIN,
+ * desde la barra superior. La tarjeta de voz vive aquí para que ambos flujos
+ * ofrezcan exactamente las mismas opciones.
+ */
+@Composable
+fun ParentalSettingsScreen(
+    state: OnboardingUiState,
+    levels: List<LevelSpec>,
+    qaUnlocked: Boolean,
+    onQaUnlockChange: (Boolean) -> Unit,
+    onOpenLevelNow: (Int) -> Unit,
+    onGeminiKey: (String) -> Unit,
+    onElevenLabsKey: (String) -> Unit,
+    onVoiceId: (String) -> Unit,
+    onVoiceMode: (com.haru.math.data.voice.VoiceMode) -> Unit,
+    onPin: (String) -> Unit,
+    onSaveGeminiSettings: () -> Unit,
+    onTestConnection: () -> Unit,
+    onTestVoice: () -> Unit,
+    onSaveVoiceSettings: () -> Unit,
+    onLoadVoices: () -> Unit,
+    onSavePin: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val context = LocalContext.current
+    var revealGemini by remember { mutableStateOf(false) }
+    var levelMenuOpen by remember { mutableStateOf(false) }
+    var selectedLevel by remember { mutableStateOf(1) }
+    val selectedSpec = levels.firstOrNull { it.levelNumber == selectedLevel }
+    Column(
+        modifier = modifier
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+    ) {
+        Text("Configuración parental", style = MaterialTheme.typography.h5)
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "Haru necesita una clave de Gemini para explicar con cariño. Las matemáticas siempre se calculan dentro de la app.",
+            style = MaterialTheme.typography.body2,
+            color = Color(0xFF666666),
+        )
+        Spacer(Modifier.height(12.dp))
+
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            elevation = 2.dp,
+            backgroundColor = Color.White,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Conexión con Haru (Gemini)", style = MaterialTheme.typography.h6)
+                Spacer(Modifier.height(8.dp))
+                TextButton(onClick = {
+                    context.startActivity(
+                        Intent(Intent.ACTION_VIEW, Uri.parse("https://aistudio.google.com/app/apikey")),
+                    )
+                }) {
+                    Text("Obtener API Key de Gemini")
+                }
+                OutlinedTextField(
+                    value = state.geminiKey,
+                    onValueChange = onGeminiKey,
+                    label = { Text("API Key de Gemini") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    visualTransformation = if (revealGemini) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    trailingIcon = {
+                        TextButton(onClick = { revealGemini = !revealGemini }) {
+                            Text(if (revealGemini) "Ocultar" else "Mostrar")
+                        }
+                    },
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(
+                    onClick = {
+                        onSaveGeminiSettings()
+                        onTestConnection()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Guardar y Probar")
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        VoiceSettingsCard(
+            mode = state.voiceMode,
+            apiKey = state.elevenLabsKey,
+            voiceId = state.elevenLabsVoiceId,
+            voiceOptions = state.voiceOptions,
+            voicesLoading = state.voicesLoading,
+            testing = state.voiceTesting,
+            onModeChange = onVoiceMode,
+            onApiKeyChange = onElevenLabsKey,
+            onVoiceIdChange = onVoiceId,
+            onLoadVoices = onLoadVoices,
+            onSave = onSaveVoiceSettings,
+            onTest = onTestVoice,
+        )
+
+        Spacer(Modifier.height(12.dp))
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            elevation = 2.dp,
+            backgroundColor = Color.White,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Protección PIN (opcional)", style = MaterialTheme.typography.h6)
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = state.pin,
+                    onValueChange = onPin,
+                    label = { Text("PIN de 4 dígitos") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+                Spacer(Modifier.height(8.dp))
+                Button(onClick = onSavePin, enabled = state.pin.length == 4) {
+                    Text("Guardar PIN")
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            elevation = 2.dp,
+            backgroundColor = Color(0xFFF6F0FF),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Herramientas de Prueba (QA)", style = MaterialTheme.typography.h6)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Desbloqueo solo en memoria: se apaga al reiniciar y no borra el progreso real.",
+                    style = MaterialTheme.typography.body2,
+                    color = Color(0xFF6A4C93),
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Desbloquear los 50 niveles temporalmente",
+                        style = MaterialTheme.typography.body1,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(checked = qaUnlocked, onCheckedChange = onQaUnlockChange)
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Saltar directo al nivel", style = MaterialTheme.typography.subtitle1)
+                Spacer(Modifier.height(6.dp))
+                Button(
+                    onClick = { levelMenuOpen = true },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        if (selectedSpec == null) {
+                            "N$selectedLevel"
+                        } else {
+                            "N${selectedSpec.levelNumber} · U${selectedSpec.unitId} · ${selectedSpec.title} · ${selectedSpec.scaffoldLevel.name}"
+                        },
+                    )
+                }
+                DropdownMenu(
+                    expanded = levelMenuOpen,
+                    onDismissRequest = { levelMenuOpen = false },
+                ) {
+                    levels.forEach { spec ->
+                        DropdownMenuItem(onClick = {
+                            selectedLevel = spec.levelNumber
+                            levelMenuOpen = false
+                        }) {
+                            Text(
+                                "N${spec.levelNumber} · U${spec.unitId} · ${spec.title} · ${spec.scaffoldLevel.name}",
+                                style = MaterialTheme.typography.body2,
+                            )
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Duolingo3DButton(
+                    text = "Abrir Nivel Ahora",
+                    onClick = { onOpenLevelNow(selectedLevel) },
+                    color = Color(0xFF9B7BFF),
+                    modifier = Modifier.fillMaxWidth(),
+                    height = 48.dp,
+                    fontSize = 15,
+                )
+            }
+        }
+
+        if (state.message.isNotBlank()) {
+            Spacer(Modifier.height(12.dp))
+            Text(state.message, style = MaterialTheme.typography.body2, color = Color(0xFF2B70C9))
+        }
+        Spacer(Modifier.height(16.dp))
+        Button(onClick = onClose, modifier = Modifier.fillMaxWidth()) {
+            Text("Listo")
+        }
+    }
+}

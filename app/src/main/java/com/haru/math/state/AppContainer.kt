@@ -1,0 +1,230 @@
+package com.haru.math.state
+
+import android.content.Context
+import android.os.SystemClock
+import android.util.Log
+import com.haru.math.BuildConfig
+import com.haru.math.data.settings.ParentalSettingsStore
+import com.haru.math.data.tutor.GeminiTutorClient
+import com.haru.math.data.voice.ElevenLabsTtsClient
+import com.haru.math.data.voice.NativeTtsEngine
+import com.haru.math.data.voice.VoiceManager
+import com.haru.math.data.voice.VoskVoiceListener
+import com.haru.math.domain.curriculum.CurriculumRepository
+import com.haru.math.domain.lab.LabNarrator
+import com.haru.math.domain.math.MathEvaluationEngine
+import com.haru.math.domain.progress.InMemoryProgressRepository
+import com.haru.math.domain.tutor.HaruEmotion
+import com.haru.math.domain.tutor.HaruPromptBuilder
+import com.haru.math.domain.tutor.TutorContext
+import com.haru.math.graphics.InkRecognizers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import java.util.concurrent.atomic.AtomicReference
+
+/** Compose manual de dependencias: sin Hilt, sin Koin, sin servicios de Google. */
+class AppContainer(context: Context) {
+
+    private val appContext = context.applicationContext
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    val settings = ParentalSettingsStore(appContext)
+    val progress = InMemoryProgressRepository()
+    val curriculum = CurriculumRepository(progress, settings.isDeveloperUnlockEnabled)
+    val math = MathEvaluationEngine()
+    val labNarrator = LabNarrator()
+    val promptBuilder = HaruPromptBuilder()
+    val gemini = GeminiTutorClient(apiKeyProvider = { settings.geminiApiKey() })
+
+    val avatarController = AvatarControllerImpl()
+    val nativeTts = NativeTtsEngine(appContext)
+    /** Último motivo por el que ElevenLabs caó al TTS nativo; lo muestra la tarjeta parental. */
+    val voiceError = MutableStateFlow<String?>(null)
+    val elevenLabs = ElevenLabsTtsClient(
+        context = appContext,
+        apiKeyProvider = { settings.elevenLabsApiKey() },
+        voiceIdProvider = { settings.elevenLabsVoiceId() },
+        nativeFallback = { nativeTts },
+        onError = { voiceError.value = it },
+    )
+    val voice = VoiceManager(
+        context = appContext,
+        modeProvider = { settings.voiceMode() },
+        useElevenLabsProvider = { settings.useElevenLabsTts() },
+        elevenLabs = elevenLabs,
+        native = nativeTts,
+    )
+    /** Nivel RMS del micrófono para el aro pulsante de Haru. */
+    val micRms = MutableStateFlow(0f)
+    val speech = VoskVoiceListener(
+        context = appContext,
+        speakingProvider = { voice.isSpeaking },
+        onLevel = { micRms.value = it },
+    )
+    val conversation = VoiceConversationController(
+        speechInput = speech,
+        voiceOutput = voice,
+        avatar = avatarController,
+        tutor = gemini,
+        speakingProvider = { voice.isSpeaking },
+    )
+
+    val onboardingViewModel = OnboardingViewModel(
+        settings = settings,
+        gemini = gemini,
+        voiceCatalog = elevenLabs,
+        voice = voice,
+        avatar = avatarController,
+        voiceError = voiceError,
+    )
+    val mapViewModel = MapViewModel(curriculum, progress, settings.isDeveloperUnlockEnabled)
+    val exerciseViewModel = ExerciseViewModel(
+        curriculum = curriculum,
+        math = math,
+        tutor = gemini,
+        progress = progress,
+        avatar = avatarController,
+        voice = voice,
+        conversation = conversation,
+        recognizer = InkRecognizers.optional(
+            when {
+                BuildConfig.ENABLE_MLKIT_INK -> "com.haru.math.graphics.MlKitInkRecognizer"
+                BuildConfig.ENABLE_TFLITE_INK -> "com.haru.math.graphics.TfliteInkRecognizer"
+                else -> null
+            },
+        ),
+    )
+    val labViewModel = LabViewModel(curriculum, labNarrator, avatarController, voice, promptBuilder)
+
+    /** Conversación directa fuera de un ejercicio (mapa, laboratorio). */
+    fun askDirectVoice() {
+        appScope.launch {
+            conversation.askOpenQuestion(genericTutorContext())
+        }
+    }
+
+    /**
+     * Prueba QA completa del avatar y la voz. Usa los componentes reales (Vosk,
+     * Gemini, TTS) pero inyecta la transcripción para que no dependa del micrófono.
+     */
+    suspend fun debugTestAvatarVoice(
+        mockSpeech: String,
+        tutorContext: TutorContext? = null,
+    ): Boolean {
+        if (!BuildConfig.DEBUG) return false
+
+        avatarController.setListening(true)
+        avatarController.setEmotion(HaruEmotion.ANIMO_CURIOSO)
+        Log.i(TAG, "QA_AVATAR_TAP simulated=true state=LISTENING emotion=ANIMO_CURIOSO")
+
+        val voskOk = runCatching {
+            speech.startListening()
+            val heard = withTimeout(8_000) { speech.stopAndTranscribe() }
+            Log.i(TAG, "QA_VOSK transcript=${heard.transcript.orEmpty()} note=${heard.note}")
+            true
+        }.getOrElse { error ->
+            Log.e(TAG, "QA_VOSK FAIL ${error.javaClass.simpleName}: ${error.message}")
+            false
+        }
+
+        val context = (tutorContext ?: genericTutorContext())
+            .copy(pregunta_o_duda_del_nino = mockSpeech)
+        val geminiResult = runCatching { gemini.askDebug(context) }.getOrElse { error ->
+            Log.e(TAG, "QA_VOICE_FAIL stage=gemini ${error.javaClass.simpleName}: ${error.message}")
+            avatarController.setListening(false)
+            return false
+        }
+
+        val tagValid = QA_EMOTION_TAG.containsMatchIn(geminiResult.raw)
+        val expected = context.resultado_correcto_interno
+        val spoiler = expected.isNotBlank() &&
+            Regex("""(?<!\w)${Regex.escape(expected)}(?!\w)""")
+                .containsMatchIn(geminiResult.reply.text)
+        Log.i(
+            TAG,
+            "QA_GEMINI tag_valid=$tagValid spoiler=$spoiler " +
+                "latency_ms=${geminiResult.latencyMs} emotion=${geminiResult.reply.emotion.name}",
+        )
+        if (!tagValid || spoiler) {
+            Log.e(TAG, "QA_VOICE_FAIL stage=validation tag_valid=$tagValid spoiler=$spoiler")
+            avatarController.setListening(false)
+            return false
+        }
+
+        avatarController.setListening(false)
+        avatarController.setEmotion(geminiResult.reply.emotion)
+        val maxMouth = AtomicReference(0f)
+        voice.speak(
+            text = geminiResult.reply.text,
+            emotion = geminiResult.reply.emotion,
+            onAmplitude = { amplitude ->
+                maxMouth.set(maxOf(maxMouth.get(), amplitude))
+                avatarController.setMouthAmplitude(amplitude)
+            },
+        )
+        for (i in 0..40) {
+            if (maxMouth.get() > 0f) break
+            delay(100)
+        }
+        val engine = voice.lastEngine.value
+        val female = engine.startsWith("ELEVEN_LABS") || !engine.contains("male", ignoreCase = true)
+        Log.i(
+            TAG,
+            "QA_TTS engine=$engine female=$female mouth_max=${maxMouth.get()} " +
+                "emotion=${geminiResult.reply.emotion.name}",
+        )
+
+        debugInterruptAvatarVoice()
+        val ok = voskOk && tagValid && !spoiler && female && maxMouth.get() > 0f
+        Log.i(
+            TAG,
+            "QA_VOICE_RESULT ok=$ok vosk=$voskOk gemini_ms=${geminiResult.latencyMs} tts=$engine",
+        )
+        return ok
+    }
+
+    /** Segundo toque sobre Haru mientras habla: corta TTS y vuelve a IDLE. */
+    fun debugInterruptAvatarVoice() {
+        if (!BuildConfig.DEBUG) return
+        voice.stop()
+        avatarController.setMouthAmplitude(0f)
+        avatarController.setListening(false)
+        Log.i(TAG, "QA_VOICE_INTERRUPT state=IDLE speaking=false")
+    }
+
+    private fun genericTutorContext(): TutorContext = TutorContext(
+        unidad = 1,
+        titulo_unidad = "",
+        nivel = "",
+        titulo_nivel = "",
+        operacion = "",
+        enunciado = "",
+        resultado_correcto_interno = "",
+        respuesta_del_nino = "",
+        diagnostico_error = "",
+        pista_local = "Mira la pizarra y cuenta despacio.",
+        pregunta_o_duda_del_nino = "",
+        respuesta_aceptada = false,
+        andamiaje = "",
+    )
+
+    fun close() {
+        appScope.cancel()
+        conversation.close()
+        voice.shutdown()
+    }
+
+    private companion object {
+        const val TAG = "HaruDebug"
+        val QA_EMOTION_TAG = Regex(
+            """^\s*\[EMOCION:[a-z_]+\]\s*""",
+            RegexOption.IGNORE_CASE,
+        )
+    }
+}

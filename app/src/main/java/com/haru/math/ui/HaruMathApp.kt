@@ -1,0 +1,263 @@
+package com.haru.math.ui
+
+import android.Manifest
+import android.util.Log
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.haru.math.BuildConfig
+import com.haru.math.debug.DebugCommand
+import com.haru.math.debug.DebugTestBridge
+import com.haru.math.domain.curriculum.CurriculumNode
+import com.haru.math.domain.curriculum.LevelId
+import com.haru.math.state.AppContainer
+import com.haru.math.ui.avatar.HaruAvatarCornerWidget
+import com.haru.math.ui.avatar.HaruInteractionState
+import kotlinx.coroutines.launch
+import com.haru.math.ui.components.ParentalSettingsDialog
+import com.haru.math.ui.lab.ContextualLabSheet
+import com.haru.math.ui.map.LevelMapScreen
+import com.haru.math.ui.onboarding.OnboardingScreen
+import com.haru.math.ui.screens.LessonScreen
+import com.haru.math.ui.qaTag
+
+private const val QA_TAG = "HaruDebug"
+
+private sealed class Screen {
+    object Onboarding : Screen()
+    object Map : Screen()
+    data class Exercise(val levelId: String) : Screen()
+    data class Lab(val unit: Int, val back: Screen) : Screen()
+}
+
+@Composable
+fun HaruMathApp(container: AppContainer) {
+    val parentalSnapshot = container.settings.snapshot()
+    val configured = parentalSnapshot.onboardingComplete &&
+        parentalSnapshot.geminiApiKey.isNotBlank()
+    var showSettings by remember { mutableStateOf(false) }
+    var screen by remember {
+        mutableStateOf<Screen>(if (configured) Screen.Map else Screen.Onboarding)
+    }
+
+    val completedCount = container.mapViewModel.state.completed.size
+    val stars = completedCount * 3
+    val streak = 1 + completedCount / 5
+
+    val speaking by container.voice.speaking.collectAsState()
+    val listening by container.avatarController.listening.collectAsState()
+    val micRms by container.micRms.collectAsState()
+    val avatarEmotion by container.avatarController.emotion.collectAsState()
+    val interactionState = when {
+        speaking -> HaruInteractionState.SPEAKING
+        listening -> HaruInteractionState.LISTENING
+        else -> HaruInteractionState.IDLE
+    }
+    val appScope = rememberCoroutineScope()
+
+    fun startDirectVoice() {
+        when (screen) {
+            is Screen.Exercise -> container.exerciseViewModel.startDirectVoice()
+            else -> container.askDirectVoice()
+        }
+    }
+
+    val micPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) startDirectVoice()
+        else if (screen is Screen.Exercise) container.exerciseViewModel.onVoicePermissionDenied()
+    }
+
+    val onAvatarTapped: () -> Unit = {
+        when (interactionState) {
+            HaruInteractionState.IDLE -> {
+                if (container.speech.available) startDirectVoice()
+                else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+            }
+            HaruInteractionState.LISTENING -> appScope.launch {
+                container.speech.stopAndTranscribe()
+            }
+            HaruInteractionState.SPEAKING -> {
+                container.voice.stop()
+                container.avatarController.setMouthAmplitude(0f)
+            }
+        }
+    }
+
+    var loadedExercise by remember { mutableStateOf<String?>(null) }
+    var loadedLab by remember { mutableStateOf<Int?>(null) }
+
+    // Descarga/descomprime el modelo Vosk en segundo plano desde el primer arranque.
+    LaunchedEffect(Unit) { container.speech.warmUp() }
+
+    LaunchedEffect(screen) {
+        when (val current = screen) {
+            is Screen.Exercise -> if (loadedExercise != current.levelId) {
+                container.exerciseViewModel.load(current.levelId)
+                loadedExercise = current.levelId
+            }
+            is Screen.Lab -> if (loadedLab != current.unit) {
+                container.labViewModel.load(current.unit)
+                loadedLab = current.unit
+            }
+            else -> Unit
+        }
+    }
+
+    if (BuildConfig.DEBUG) {
+        LaunchedEffect(interactionState, avatarEmotion) {
+            Log.i(
+                QA_TAG,
+                "QA_AVATAR_STATE interaction=$interactionState emotion=${avatarEmotion.name} " +
+                    "speaking=$speaking",
+            )
+        }
+        LaunchedEffect(Unit) {
+            DebugTestBridge.commands.collect { command ->
+                when (command) {
+                    is DebugCommand.OpenLevel -> {
+                        val spec = container.curriculum.levelSpec(command.level)
+                        val raw = spec?.levelId?.raw
+                        if (spec == null || raw == null) {
+                            Log.e(QA_TAG, "QA_OPEN FAIL level=${command.level} reason=invalid_level")
+                        } else {
+                            container.exerciseViewModel.load(raw)
+                            loadedExercise = raw
+                            screen = Screen.Exercise(raw)
+                            showSettings = false
+                            Log.i(
+                                QA_TAG,
+                                "QA_OPEN level=N${command.level} id=$raw title=${spec.title} " +
+                                    "kind=${spec.nodeType.name} scaffold=${spec.scaffoldLevel.name} " +
+                                    "exercises=${spec.exercisesRequired}",
+                            )
+                        }
+                    }
+
+                    DebugCommand.SolveCurrent -> {
+                        val ok = container.exerciseViewModel.debugSolveCurrent()
+                        Log.i(QA_TAG, "QA_SOLVE_RESULT ok=$ok")
+                    }
+
+                    is DebugCommand.TestAvatarVoice -> {
+                        val context = if (screen is Screen.Exercise) {
+                            container.exerciseViewModel.debugTutorContext(command.speech)
+                        } else {
+                            null
+                        }
+                        val ok = container.debugTestAvatarVoice(command.speech, context)
+                        Log.i(QA_TAG, "QA_VOICE_COMMAND_RESULT ok=$ok")
+                    }
+                }
+            }
+        }
+    }
+
+    BackHandler(enabled = !showSettings && screen !is Screen.Map && screen !is Screen.Onboarding) {
+        screen = when (val current = screen) {
+            is Screen.Lab -> current.back
+            is Screen.Exercise -> Screen.Map
+            else -> Screen.Map
+        }
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        when (val current = screen) {
+            Screen.Onboarding -> OnboardingScreen(
+                viewModel = container.onboardingViewModel,
+                onComplete = { screen = Screen.Map },
+            )
+
+            Screen.Map -> LevelMapScreen(
+                viewModel = container.mapViewModel.apply { refresh() },
+                onNodeClick = { node -> screen = navigate(node) },
+                onSettings = { showSettings = true },
+                streak = streak,
+                stars = stars,
+            )
+
+            is Screen.Exercise -> LessonScreen(
+                viewModel = container.exerciseViewModel,
+                levelIdRaw = current.levelId,
+                streak = streak,
+                stars = stars,
+                onBack = { screen = Screen.Map },
+                onSettings = { showSettings = true },
+                onOpenLab = {
+                    val unit = current.levelId.substringBefore(".").toIntOrNull() ?: 1
+                    container.labViewModel.load(unit)
+                    screen = Screen.Lab(unit, current)
+                },
+            )
+
+            is Screen.Lab -> Unit
+        }
+
+        ContextualLabSheet(
+            visible = screen is Screen.Lab,
+            viewModel = container.labViewModel,
+            onDismiss = {
+                screen = (screen as? Screen.Lab)?.back ?: Screen.Map
+            },
+        )
+
+        // Se dibuja después del panel: en el laboratorio Haru queda por encima del
+        // velo y de la hoja, en la esquina superior derecha, sin solaparse.
+        if (screen !is Screen.Onboarding) {
+            HaruAvatarCornerWidget(
+                controller = container.avatarController,
+                interactionState = interactionState,
+                micRmsLevel = micRms,
+                onAvatarTapped = onAvatarTapped,
+                modifier = Modifier
+                    .align(if (screen is Screen.Lab) Alignment.TopEnd else Alignment.BottomEnd)
+                    .padding(
+                        end = 12.dp,
+                        top = if (screen is Screen.Lab) 76.dp else 0.dp,
+                        bottom = if (screen is Screen.Lab) 0.dp else 12.dp,
+                    )
+                    .qaTag("haru_avatar_corner"),
+            )
+        }
+
+        if (showSettings) {
+            ParentalSettingsDialog(
+                hasPin = parentalSnapshot.pinConfigured,
+                viewModel = container.onboardingViewModel,
+                onVerifyPin = container.settings::verifyPin,
+                onDismiss = { showSettings = false },
+                levels = container.curriculum.getAllLevels(),
+                onOpenLevel = { levelNumber ->
+                    val raw = container.curriculum.levelSpec(levelNumber)?.levelId?.raw
+                    if (raw != null) {
+                        container.exerciseViewModel.load(raw)
+                        loadedExercise = raw
+                        screen = Screen.Exercise(raw)
+                        showSettings = false
+                    }
+                },
+            )
+        }
+    }
+}
+
+private fun navigate(node: CurriculumNode): Screen = when (node) {
+    is CurriculumNode.Lesson -> Screen.Exercise(node.lesson.levelId.raw)
+    is CurriculumNode.Lab -> Screen.Exercise(LevelId(node.lab.unit, 9).raw)
+    is CurriculumNode.Chest -> Screen.Exercise(LevelId(node.chest.unit, 10).raw)
+}

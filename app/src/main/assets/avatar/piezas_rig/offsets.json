@@ -1,0 +1,267 @@
+{
+  "base": [
+    896,
+    1200
+  ],
+  "pieces": {
+    "antebrazo_codo_der.png": {
+      "x": 554,
+      "y": 477,
+      "w": 156,
+      "h": 181,
+      "score": 0.511037290096283
+    },
+    "antebrazo_codo_izq.png": {
+      "x": 189,
+      "y": 477,
+      "w": 158,
+      "h": 181,
+      "score": 0.5055403113365173
+    },
+    "boca_abierta.png": {
+      "x": 405,
+      "y": 227,
+      "w": 91,
+      "h": 60,
+      "score": -1
+    },
+    "boca_cerrada.png": {
+      "x": 405,
+      "y": 227,
+      "w": 91,
+      "h": 60,
+      "score": -1
+    },
+    "cabello_fondo.png": {
+      "x": 207,
+      "y": 44,
+      "w": 497,
+      "h": 514,
+      "score": 0.28620466589927673
+    },
+    "ceja_der.png": {
+      "x": 450,
+      "y": 122,
+      "w": 118,
+      "h": 48,
+      "score": -1
+    },
+    "ceja_izq.png": {
+      "x": 355,
+      "y": 122,
+      "w": 117,
+      "h": 48,
+      "score": -1
+    },
+    "coleta_degradado.png": {
+      "x": 209,
+      "y": 864,
+      "w": 157,
+      "h": 336,
+      "score": 0.5210939645767212
+    },
+    "cuello_clavicula.png": {
+      "x": 336,
+      "y": 68,
+      "w": 237,
+      "h": 349,
+      "score": 0.5629687905311584
+    },
+    "esclerotica_der.png": {
+      "x": 455,
+      "y": 142,
+      "w": 85,
+      "h": 71,
+      "score": -1
+    },
+    "esclerotica_izq.png": {
+      "x": 360,
+      "y": 142,
+      "w": 85,
+      "h": 71,
+      "score": -1
+    },
+    "falda.png": {
+      "x": 177,
+      "y": 547,
+      "w": 552,
+      "h": 256,
+      "score": 0.7326726317405701
+    },
+    "flequillo_frontal.png": {
+      "x": 332,
+      "y": 14,
+      "w": 247,
+      "h": 184,
+      "score": 0.680621862411499
+    },
+    "gafas.png": {
+      "x": 352,
+      "y": 132,
+      "w": 197,
+      "h": 93,
+      "score": -1
+    },
+    "hombro_brazo_superior_der.png": {
+      "x": 581,
+      "y": 349,
+      "w": 126,
+      "h": 177,
+      "score": 0.6299931406974792
+    },
+    "hombro_brazo_superior_izq.png": {
+      "x": 191,
+      "y": 349,
+      "w": 129,
+      "h": 177,
+      "score": 0.6351442337036133
+    },
+    "mano_relajada_der.png": {
+      "x": 554,
+      "y": 612,
+      "w": 160,
+      "h": 158,
+      "score": 0.6272155046463013
+    },
+    "mano_relajada_izq.png": {
+      "x": 184,
+      "y": 612,
+      "w": 163,
+      "h": 158,
+      "score": 0.6303800940513611
+    },
+    "mechon_lateral_der.png": {
+      "x": 494,
+      "y": 106,
+      "w": 172,
+      "h": 256,
+      "score": 0.5125102400779724
+    },
+    "mechon_lateral_izq.png": {
+      "x": 234,
+      "y": 106,
+      "w": 173,
+      "h": 256,
+      "score": 0.575086772441864
+    },
+    "mono_trasero.png": {
+      "x": 359,
+      "y": 14,
+      "w": 183,
+      "h": 231,
+      "score": 0.6036311388015747
+    },
+    "ojo_iris_der.png": {
+      "x": 455,
+      "y": 142,
+      "w": 85,
+      "h": 71,
+      "score": -1
+    },
+    "ojo_iris_izq.png": {
+      "x": 360,
+      "y": 142,
+      "w": 85,
+      "h": 71,
+      "score": -1
+    },
+    "parpado_inf_der.png": {
+      "x": 455,
+      "y": 172,
+      "w": 85,
+      "h": 34,
+      "score": -1
+    },
+    "parpado_inf_izq.png": {
+      "x": 360,
+      "y": 172,
+      "w": 85,
+      "h": 34,
+      "score": -1
+    },
+    "parpado_sup_der.png": {
+      "x": 455,
+      "y": 137,
+      "w": 85,
+      "h": 36,
+      "score": -1
+    },
+    "parpado_sup_izq.png": {
+      "x": 360,
+      "y": 137,
+      "w": 85,
+      "h": 36,
+      "score": -1
+    },
+    "pestanas_der.png": {
+      "x": 455,
+      "y": 135,
+      "w": 85,
+      "h": 36,
+      "score": -1
+    },
+    "pestanas_izq.png": {
+      "x": 360,
+      "y": 135,
+      "w": 85,
+      "h": 36,
+      "score": -1
+    },
+    "pierna_bota_der.png": {
+      "x": 438,
+      "y": 593,
+      "w": 358,
+      "h": 603,
+      "score": 0.9370484352111816
+    },
+    "pierna_bota_izq.png": {
+      "x": 106,
+      "y": 593,
+      "w": 356,
+      "h": 603,
+      "score": 0.9353846311569214
+    },
+    "piernas_botas_completas.png": {
+      "x": 106,
+      "y": 686,
+      "w": 690,
+      "h": 510,
+      "score": 0.9715000987052917
+    },
+    "pupila_der.png": {
+      "x": 485,
+      "y": 157,
+      "w": 43,
+      "h": 47,
+      "score": -1
+    },
+    "pupila_izq.png": {
+      "x": 390,
+      "y": 157,
+      "w": 43,
+      "h": 47,
+      "score": -1
+    },
+    "rostro_vacio.png": {
+      "x": 345,
+      "y": 107,
+      "w": 211,
+      "h": 199,
+      "score": 0.5491572618484497
+    },
+    "torso_chaqueta.png": {
+      "x": 191,
+      "y": 246,
+      "w": 516,
+      "h": 395,
+      "score": 0.7618518471717834
+    },
+    "ojos_cerrados.png": {
+      "x": 372,
+      "y": 147,
+      "w": 156,
+      "h": 47,
+      "score": -1
+    }
+  }
+}

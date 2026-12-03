@@ -1,0 +1,254 @@
+{
+  "pierna_bota_izq": {
+    "x": 0,
+    "y": 0,
+    "width": 356,
+    "height": 603,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "pierna_bota_der": {
+    "x": 364,
+    "y": 0,
+    "width": 358,
+    "height": 603,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "piernas_botas_completas": {
+    "x": 730,
+    "y": 0,
+    "width": 690,
+    "height": 510,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "cuello_clavicula": {
+    "x": 1428,
+    "y": 0,
+    "width": 237,
+    "height": 349,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "rostro_vacio": {
+    "x": 1673,
+    "y": 0,
+    "width": 211,
+    "height": 199,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "antebrazo_codo_izq": {
+    "x": 0,
+    "y": 611,
+    "width": 158,
+    "height": 181,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "antebrazo_codo_der": {
+    "x": 166,
+    "y": 611,
+    "width": 156,
+    "height": 181,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "hombro_brazo_superior_izq": {
+    "x": 330,
+    "y": 611,
+    "width": 129,
+    "height": 177,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "hombro_brazo_superior_der": {
+    "x": 467,
+    "y": 611,
+    "width": 126,
+    "height": 177,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "mano_relajada_izq": {
+    "x": 601,
+    "y": 611,
+    "width": 163,
+    "height": 158,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "mano_relajada_der": {
+    "x": 772,
+    "y": 611,
+    "width": 160,
+    "height": 158,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "gafas": {
+    "x": 940,
+    "y": 611,
+    "width": 197,
+    "height": 93,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "ojo_iris_izq": {
+    "x": 1145,
+    "y": 611,
+    "width": 85,
+    "height": 71,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "ojo_iris_der": {
+    "x": 1238,
+    "y": 611,
+    "width": 85,
+    "height": 71,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "esclerotica_izq": {
+    "x": 1331,
+    "y": 611,
+    "width": 85,
+    "height": 71,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "esclerotica_der": {
+    "x": 1424,
+    "y": 611,
+    "width": 85,
+    "height": 71,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "boca_cerrada": {
+    "x": 1517,
+    "y": 611,
+    "width": 91,
+    "height": 60,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "boca_abierta": {
+    "x": 1616,
+    "y": 611,
+    "width": 91,
+    "height": 60,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "ceja_izq": {
+    "x": 1715,
+    "y": 611,
+    "width": 117,
+    "height": 48,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "ceja_der": {
+    "x": 1840,
+    "y": 611,
+    "width": 118,
+    "height": 48,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "pupila_izq": {
+    "x": 1966,
+    "y": 611,
+    "width": 43,
+    "height": 47,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "pupila_der": {
+    "x": 0,
+    "y": 800,
+    "width": 43,
+    "height": 47,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "parpado_sup_izq": {
+    "x": 51,
+    "y": 800,
+    "width": 85,
+    "height": 36,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "parpado_sup_der": {
+    "x": 144,
+    "y": 800,
+    "width": 85,
+    "height": 36,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "pestanas_izq": {
+    "x": 237,
+    "y": 800,
+    "width": 85,
+    "height": 36,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "pestanas_der": {
+    "x": 330,
+    "y": 800,
+    "width": 85,
+    "height": 36,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "parpado_inf_izq": {
+    "x": 423,
+    "y": 800,
+    "width": 85,
+    "height": 34,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "parpado_inf_der": {
+    "x": 516,
+    "y": 800,
+    "width": 85,
+    "height": 34,
+    "atlas": "atlas_00_cuerpo_rostro"
+  },
+  "cabello_fondo": {
+    "x": 0,
+    "y": 0,
+    "width": 497,
+    "height": 514,
+    "atlas": "atlas_01_ropa_cabello"
+  },
+  "torso_chaqueta": {
+    "x": 505,
+    "y": 0,
+    "width": 516,
+    "height": 395,
+    "atlas": "atlas_01_ropa_cabello"
+  },
+  "coleta_degradado": {
+    "x": 1029,
+    "y": 0,
+    "width": 157,
+    "height": 336,
+    "atlas": "atlas_01_ropa_cabello"
+  },
+  "falda": {
+    "x": 1194,
+    "y": 0,
+    "width": 552,
+    "height": 256,
+    "atlas": "atlas_01_ropa_cabello"
+  },
+  "mechon_lateral_izq": {
+    "x": 1754,
+    "y": 0,
+    "width": 173,
+    "height": 256,
+    "atlas": "atlas_01_ropa_cabello"
+  },
+  "mechon_lateral_der": {
+    "x": 0,
+    "y": 522,
+    "width": 172,
+    "height": 256,
+    "atlas": "atlas_01_ropa_cabello"
+  },
+  "mono_trasero": {
+    "x": 180,
+    "y": 522,
+    "width": 183,
+    "height": 231,
+    "atlas": "atlas_01_ropa_cabello"
+  },
+  "flequillo_frontal": {
+    "x": 371,
+    "y": 522,
+    "width": 247,
+    "height": 184,
+    "atlas": "atlas_01_ropa_cabello"
+  }
+}
