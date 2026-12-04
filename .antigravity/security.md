@@ -117,6 +117,20 @@ Antes de aprobar un cambio:
 
 ---
 
-## 10. Veto de Seguridad
+## 10. Seguridad Web y BFF
+
+1. **Custodia de claves:** Gemini y ElevenLabs solo existen en el servidor. Prohibido incluirlas en el bundle, `localStorage`, cookies o código fuente.
+2. **BFF obligatorio:** la web nunca llama a los proveedores directamente; usa `POST /tutor` y `POST /tts`.
+3. **CORS:** lista blanca de dominios; prohibido `Access-Control-Allow-Origin: *` en producción.
+4. **Cuotas:** límite por IP y sesión anónima, tamaño máximo y timeout para evitar abuso y costo descontrolado.
+5. **CSP:** política estricta, sin `unsafe-eval`, sin scripts de terceros y con recursos del propio dominio.
+6. **PIN en navegador:** WebCrypto con PBKDF2 y sesión efímera; prohibido persistir el PIN en claro. Sin Keystore, la protección es menor y debe documentarse.
+7. **Privacidad:** sin cookies de seguimiento, sin analítica de terceros y sin datos del menor en logs, métricas o service worker.
+8. **Service worker:** solo assets estáticos versionados; prohibido cachear respuestas del BFF o audio.
+9. **Transporte:** HTTPS obligatorio en web y BFF; HSTS en producción.
+
+---
+
+## 11. Veto de Seguridad
 
 `@security_engineer` tiene potestad de veto preventivo sobre cualquier commit o despliegue que exponga credenciales, debilite el cifrado, amplíe permisos sin justificación o introduzca componentes exportados inseguros.

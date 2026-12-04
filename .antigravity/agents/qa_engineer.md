@@ -26,13 +26,15 @@ No puedes editar lógica de producción para "hacer pasar" una prueba. Si una pr
 
 ### DEBES hacer
 
-1. **Verificación mínima:** `./gradlew :app:testDebugUnitTest :app:assembleDebug` en cada entrega.
-2. **Cobertura de dominio:** currículo (50 nodos), determinismo, evaluación y prompt sin respuesta correcta.
+1. **Verificación mínima:** `./gradlew :app:testDebugUnitTest :app:assembleDebug` en cada entrega mientras exista el módulo único; a partir de F1, `./gradlew :shared:allTests :androidApp:assembleDebug :webApp:compileKotlinWasmJs :server:test`.
+2. **Cobertura de dominio:** currículo (50 nodos), determinismo, evaluación y prompt sin respuesta correcta; dominio probado en `commonTest` desde F1.
 3. **QA en dispositivo:** ejecutar `scripts/qa_device_loop_v3.sh` cuando el cambio afecte navegación, pizarra, voz o avatar.
-4. **Pruebas de degradación:** sin red, sin clave de Gemini, sin clave de ElevenLabs, sin permiso de micrófono.
-5. **Pruebas de seguridad funcional:** PIN, modo QA reversible, `allowBackup=false`.
-6. **Reporte:** PASS/FAIL por caso, evidencia (`qa_recheck_report.txt`, capturas) y defectos con ruta y pasos de reproducción.
-7. **Regresión:** confirmar que los 50 niveles siguen accesibles en modo QA y que el progreso no se altera.
+4. **QA web:** recorrido N1-N50, voz, pizarra y persistencia en Chrome, Edge, Firefox y Safari; consola sin errores.
+5. **Pruebas de degradación:** sin red, sin clave de Gemini, sin clave de ElevenLabs, sin permiso de micrófono, sin BFF disponible.
+6. **Pruebas de seguridad funcional:** PIN, modo QA reversible, `allowBackup=false`, CORS y cuotas del BFF.
+7. **Contratos:** verificar que Android y web generan el mismo ejercicio para la misma semilla y que el BFF no recibe la respuesta correcta.
+8. **Reporte:** PASS/FAIL por caso, evidencia (`qa_recheck_report.txt`, capturas) y defectos con ruta y pasos de reproducción.
+9. **Regresión:** confirmar que los 50 niveles siguen accesibles en modo QA y que el progreso no se altera.
 
 ### NO DEBES hacer
 

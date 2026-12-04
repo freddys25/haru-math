@@ -106,3 +106,17 @@ Este documento es la especificación canónica de los módulos funcionales, sus 
 | RN-08 | El APK por defecto no incluye Google Play Services. |
 | RN-09 | El avatar siempre tiene un fallback: Live2D -> rig PNG -> Canvas procedural. |
 | RN-10 | Ninguna función opcional (red, voz, avatar) puede impedir el uso del núcleo matemático. |
+
+---
+
+## Módulo 9: Web y BFF (RF-09, objetivo multiplataforma)
+
+- **Propósito:** ofrecer la misma experiencia en navegador sin duplicar el dominio y sin exponer claves.
+- **Rutas objetivo:** `webApp/`, `shared/src/wasmJsMain/`, `server/`.
+- **Flujo:** navegador (Wasm) -> `POST /tutor` o `POST /tts` en el BFF -> proveedor -> respuesta -> UI.
+- **Reglas:** RN-03, RN-07, RN-10 y las nuevas reglas web:
+  - RNW-01: el cliente nunca conoce claves de proveedores.
+  - RNW-02: CORS restringido y cuotas por IP/sesión.
+  - RNW-03: sin datos del menor en logs, métricas o service worker.
+  - RNW-04: el BFF no calcula matemáticas ni recibe la respuesta correcta.
+- **Criterio de aceptación:** 50 niveles jugables en navegador, sin claves en el bundle, con voz y pizarra degradando de forma segura.

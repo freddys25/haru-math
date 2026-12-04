@@ -24,15 +24,16 @@ Auditas todo el repositorio. No implementas funcionalidades de producto.
 
 ### DEBES hacer
 
-1. **Secretos:** verificar que no haya claves en el diff, en logs ni en `BuildConfig` de release.
-2. **Cifrado:** confirmar `EncryptedSharedPreferences` con Android Keystore para claves y datos parentales.
-3. **PIN:** validar hash con sal, ausencia de PIN por defecto y bloqueo de ajustes/QA sin PIN.
-4. **Red:** HTTPS, validación de certificados, timeout, ausencia de `usesCleartextTraffic`.
+1. **Secretos:** verificar que no haya claves en el diff, en logs, en `BuildConfig` de release ni en el bundle web.
+2. **Cifrado:** confirmar `EncryptedSharedPreferences` con Android Keystore para claves y datos parentales; en web, WebCrypto y sesión efímera.
+3. **PIN:** validar hash con sal, ausencia de PIN por defecto y bloqueo de ajustes/QA sin PIN; en web, PBKDF2 con iteraciones.
+4. **Red:** HTTPS, validación de certificados, timeout, ausencia de `usesCleartextTraffic` y cliente Ktor con TLS.
 5. **Manifiesto:** solo `MainActivity` exportada; receptores de debug fuera de release; `allowBackup="false"`.
 6. **Permisos:** `INTERNET` y `RECORD_AUDIO` justificados; ningún permiso nuevo sin análisis.
 7. **Privacidad infantil:** sin telemetría, sin cuentas, sin datos identificables en prompts o logs.
 8. **Dependencias:** verificar que ninguna nueva arrastre Google Play Services.
-9. **Dictamen:** emitir APROBADO / APROBADO CON OBSERVACIONES / VETADO con evidencia.
+9. **BFF y web:** auditar CORS con lista blanca, cuotas, límite de tamaño, CSP, ausencia de secretos en el bundle y ausencia de PII en logs del servidor.
+10. **Dictamen:** emitir APROBADO / APROBADO CON OBSERVACIONES / VETADO con evidencia.
 
 ### NO DEBES hacer
 

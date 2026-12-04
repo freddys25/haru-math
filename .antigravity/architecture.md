@@ -4,6 +4,8 @@
 
 Haru Math es una aplicación Android nativa, de módulo único (`:app`), orientada al aprendizaje de matemáticas en edad infantil. Combina un currículo de 50 niveles, un motor matemático local determinista, un tutor conversacional (Gemini) que solo aporta pedagogía y un avatar 2.5D con motor procedural de respaldo.
 
+> **Arquitectura objetivo:** migración a Kotlin Multiplatform + Compose Multiplatform (Android + Web/Wasm) con BFF en Ktor. Ver `docs/decisions/0001-multiplataforma-kmp-cmp.md` y `.antigravity/multiplataforma.md`. Este documento describe el estado actual y debe leerse junto con esa hoja de ruta.
+
 **Restricciones estructurales:**
 
 1. **Sin Google Play Services.** El APK por defecto no arrastra GMS. Las dependencias opcionales (ML Kit Digital Ink, TFLite) se activan por bandera de Gradle.

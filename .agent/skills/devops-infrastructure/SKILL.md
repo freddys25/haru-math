@@ -82,3 +82,56 @@ El pipeline no requiere claves reales: la app debe compilar y pasar pruebas sin 
 - `git status --short` antes de cada commit.
 - No commitear `build/`, `.gradle/`, `local.properties`, keystores, capturas con datos del menor ni binarios innecesarios.
 - Mantener el wrapper y las versiones de AGP/Kotlin estables; actualizarlas solo con ticket de arquitectura.
+
+---
+
+## 7. CI Multiplataforma (objetivo)
+
+Cuando existan los módulos `:shared`, `:androidApp`, `:webApp` y `:server`;
+
+```yaml
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Dominio y pruebas comunes
+        run: ./gradlew :shared:allTests
+      - name: Android
+        run: ./gradlew :androidApp:assembleDebug
+      - name: Web
+        run: ./gradlew :webApp:compileKotlinWasmJs
+      - name: BFF
+        run: ./gradlew :server:test
+```
+
+- Sin claves reales de Gemini ni ElevenLabs en CI.
+- El BFF usa mocks en pruebas.
+- Artefactos: APK debug y bundle web.
+
+---
+
+## 8. Despliegue Web y BFF (objetivo)
+
+| Componente | Destino sugerido | Notas |
+| --- | --- | --- |
+| `webApp` (Wasm estático) | Cloudflare Pages, Vercel o Netlify | Cache inmutable por hash, Brotli, dominio propio |
+| `server` (Ktor) | Render, Railway o Fly.io | Variables de entorno, TLS, health check |
+| Android | APK firmado / Play Store | Firma fuera del repositorio |
+
+Requisitos antes de desplegar:
+
+1. Auditoría de `@security_engineer`.
+2. Certificación de `@qa_engineer`.
+3. CORS restringido al dominio de producción.
+4. CSP y cabeceras de seguridad activas.
+5. Sin secretos en el repositorio ni en el bundle.

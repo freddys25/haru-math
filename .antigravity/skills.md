@@ -34,6 +34,9 @@ Bajo ninguna circunstancia un agente debe solicitar o ejecutar:
 | --- | --- | --- |
 | `@orquestador` | Leer repo, `git log/status/diff`, proponer tickets | Editar archivos, compilar, commitear |
 | `@android_dev` | Editar `ui/` (salvo avatar/gráficos), `state/`, `MainActivity.kt`; `./gradlew :app:assembleDebug` | Tocar dominio, voz, Keystore, manifiesto |
+| `@multiplatform_engineer` | Editar `shared/`, source sets, `libs.versions.toml`, Gradle KMP; compilar `:shared` y `:webApp` | Tocar reglas de negocio o secretos |
+| `@web_dev` | Editar `webApp/` y `shared/src/wasmJsMain/`; APIs del navegador, PWA, assets web | Tocar BFF, dominio, claves o Android |
+| `@backend_bff_engineer` | Editar `server/`; endpoints, cuotas, CORS, pruebas del BFF | Tocar app, dominio o exponer claves |
 | `@math_engineer` | Editar `domain/math`, `domain/curriculum`, `domain/lab`, `domain/progress`; `:app:testDebugUnitTest` | Tocar UI, red, cifrado |
 | `@ai_voice_engineer` | Editar `data/tutor`, `data/voice`, `domain/tutor`, `VoiceConversationController` | Tocar dominio matemático, UI de pantallas, Keystore |
 | `@graphics_engineer` | Editar `graphics/`, `ui/avatar/`, `data/avatar/`; compilar | Tocar ViewModels ajenos, dominio, red |
@@ -51,14 +54,44 @@ Bajo ninguna circunstancia un agente debe solicitar o ejecutar:
 | --- | --- | --- |
 | `repository-deep-analysis` | `.agent/skills/repository-deep-analysis/SKILL.md` | Auditoría e ingeniería inversa del repositorio |
 | `devops-infrastructure` | `.agent/skills/devops-infrastructure/SKILL.md` | Git/GitHub, Gradle, CI y releases Android |
+| `multiplatform-migration` | `.agent/skills/multiplatform-migration/SKILL.md` | Migración a KMP/CMP, source sets y `expect/actual` |
+| `web-platform` | `.agent/skills/web-platform/SKILL.md` | Target Wasm, APIs del navegador, PWA y rendimiento |
+| `api-gateway` | `.agent/skills/api-gateway/SKILL.md` | BFF Ktor, custodia de claves, cuotas y CORS |
+
+### 4.1 Mapa de skills por rol
+
+| Rol | Skills que debe aplicar | Qué debe cubrir en la etapa multiplataforma |
+| --- | --- | --- |
+| `@orquestador` | `repository-deep-analysis` | ADR, WBS por fase, reglas de dependencia entre módulos y criterios de cierre |
+| `@multiplatform_engineer` | `multiplatform-migration` | Source sets, `expect/actual`, Gradle KMP, version catalog y detección de fugas |
+| `@android_dev` | `multiplatform-migration` | Host Android, `actual` de plataforma y paridad funcional |
+| `@web_dev` | `web-platform`, `multiplatform-migration` | Wasm, Web Speech, WebCrypto, IndexedDB, PWA, accesibilidad y rendimiento |
+| `@backend_bff_engineer` | `api-gateway` | Proxy de claves, cuotas, CORS, validación y observabilidad sin PII |
+| `@math_engineer` | `multiplatform-migration` | Dominio puro en `commonMain`, determinismo entre plataformas y `commonTest` |
+| `@ai_voice_engineer` | `api-gateway`, `web-platform` | Puertos de tutor y voz, Ktor Client, degradación sin red ni clave |
+| `@graphics_engineer` | `multiplatform-migration` | Canvas común, decodificación de imágenes, Live2D en WebView/iframe y assets |
+| `@ui_ux_designer` | `web-platform` | Tokens compartidos, diseño adaptativo, accesibilidad y layout de escritorio |
+| `@qa_engineer` | `repository-deep-analysis`, `web-platform` | Pirámide de pruebas, `commonTest`, pruebas de navegador y contratos del BFF |
+| `@security_engineer` | `api-gateway`, `web-platform` | Amenaza web, CSP, custodia de claves, PIN en navegador y privacidad infantil |
+| `@devops_engineer` | `devops-infrastructure`, `web-platform` | CI matriz, hosting estático, BFF, entornos, secretos y releases |
+| `@technical_writer` | `repository-deep-analysis` | ADR, guía de migración y documentación trazable al código |
 
 ---
 
 ## 5. Comandos de Referencia
 
 ```bash
-# Verificación mínima obligatoria
+# Verificación mínima obligatoria (etapa actual, módulo único)
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
+
+# Etapa multiplataforma (a partir de F1)
+./gradlew :shared:allTests
+./gradlew :androidApp:assembleDebug
+./gradlew :webApp:compileKotlinWasmJs
+./gradlew :server:test
+
+# Servir la web en desarrollo
+./gradlew :webApp:wasmJsBrowserDevelopmentRun
 
 # Estado del repositorio
 git status --short
@@ -73,6 +106,17 @@ adb logcat -s HaruDebug:I
 # QA automatizado
 SKIP_INSTALL=1 bash scripts/qa_device_loop_v3.sh 1
 ```
+
+### Variables de entorno del BFF
+
+```properties
+GEMINI_API_KEY=
+ELEVENLABS_API_KEY=
+ELEVENLABS_VOICE_ID=
+CORS_ALLOWED_ORIGINS=
+```
+
+Nunca se commitean ni se exponen al cliente.
 
 ---
 

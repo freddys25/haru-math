@@ -94,3 +94,43 @@ Todo análisis debe consolidarse en un reporte en Markdown con la siguiente estr
    - Fase Inmediata (Correcciones críticas de seguridad y estabilidad).
    - Fase Mediana (Refactorización, modularización y pruebas).
    - Fase Futura (Mejoras evolutivas y escalabilidad).
+
+---
+
+## 3. Anexo: Repositorios Kotlin, Android y Kotlin Multiplatform
+
+Aplicar este anexo cuando el repositorio sea Kotlin/Android o use Kotlin Multiplatform (KMP).
+
+### 3.1 Cartografía de módulos
+
+1. Leer `settings.gradle.kts` y mapear módulos reales, no supuestos.
+2. Revisar cada `build.gradle.kts` y el version catalog (`gradle/libs.versions.toml`): plugins, targets, `minSdk`, `targetSdk`, `compileSdk`, JDK.
+3. Identificar source sets (`commonMain`, `androidMain`, `wasmJsMain`, `commonTest`) y qué archivos contiene cada uno.
+4. Verificar el Gradle wrapper versionado y la versión de Gradle.
+
+### 3.2 Reglas de dependencia entre capas
+
+1. `domain/` o `commonMain/domain` no puede importar `android.*`, `androidx.*` de Android, `java.*` ni APIs del navegador.
+2. `state/` o `presentation/` no puede depender de `ui/`.
+3. Detectar imports cruzados prohibidos con búsqueda textual de `^import`.
+4. Detectar símbolos importados que no existan en el archivo destino (imports fantasma).
+
+### 3.3 Puertos de plataforma
+
+1. Todo `expect` debe tener `actual` en cada target compilado.
+2. Auditar fugas de plataforma en `commonMain`: Keystore, `Context`, `BuildConfig`, `HttpURLConnection`, WebView, Vosk, TTS nativo.
+3. Verificar que las claves no estén en `BuildConfig` ni en el bundle web.
+
+### 3.4 Pruebas y evidencia
+
+1. Contar pruebas por source set y verificar que `commonTest` cubra dominio y presentación.
+2. Ejecutar la matriz: `:shared:allTests`, `:androidApp:assembleDebug`, `:webApp:compileKotlinWasmJs`, `:server:test`.
+3. No declarar un hallazgo sin comando ejecutado o evidencia de código.
+
+### 3.5 Seguridad específica
+
+1. Componentes exportados en `AndroidManifest.xml`.
+2. Permisos declarados y su justificación.
+3. `allowBackup`, cifrado en reposo y manejo de PIN.
+4. CORS, CSP y cuotas si existe BFF.
+5. Dependencias que arrastren Google Play Services.

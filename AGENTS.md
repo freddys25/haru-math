@@ -14,7 +14,9 @@
 | `minSdk` / `targetSdk` / `compileSdk` | 26 / 34 / 34 |
 | Kotlin / AGP / Compose | 1.9.24 / 8.5.2 / 1.6.8 |
 | JDK | 17 |
-| Build | Gradle Kotlin DSL, módulo único `:app` |
+| Build | Gradle Kotlin DSL; hoy `:app`, objetivo multiplataforma `:shared` + `:androidApp` + `:webApp` + `:server` |
+| Plataformas objetivo | Android nativo y Web (Wasm) con Kotlin Multiplatform + Compose Multiplatform |
+| Servidor | Ktor (BFF que custodia claves y aplica cuotas) |
 | Repositorio remoto | `https://github.com/freddys25/haru-math.git` (rama `main`) |
 
 **Propósito:** enseñar matemáticas a niños mediante 50 niveles gamificados (5 unidades x 10 nodos), con ejercicios generados localmente, evaluación determinista, un tutor conversacional y un avatar 2.5D.
@@ -26,6 +28,8 @@
 3. **Separación dominio / presentación.** `domain/` no depende de `ui/` ni de `data/`. La UI consume estado, no reglas de negocio.
 4. **Privacidad infantil.** Sin cuentas, sin telemetría, sin publicidad. Los datos del menor se limitan a nombre y edad opcionales en el onboarding.
 5. **Evidencia antes que afirmaciones.** Ningún cambio se declara terminado sin compilación y pruebas ejecutadas.
+6. **Multiplataforma por diseño.** El dominio, el estado y la UI viven en `commonMain`; ninguna API de plataforma puede filtrarse a código común. La web es un target de primera clase, no un port posterior.
+7. **Claves solo en el servidor.** El cliente web nunca conoce las claves de Gemini ni de ElevenLabs; toda llamada pasa por el BFF en Ktor.
 
 ---
 
@@ -37,6 +41,9 @@ Cada agente opera dentro de su jurisdicción y no invade la de otro. Los perfile
 | --- | --- | --- |
 | `@orquestador` | Planificación, WBS, tickets y arquitectura. **No escribe código.** | `.antigravity/`, planificación |
 | `@android_dev` | UI Compose, navegación, ViewModels, contenedor de dependencias | `ui/` (salvo avatar y gráficos), `state/`, `MainActivity.kt` |
+| `@multiplatform_engineer` | Source sets KMP, `expect/actual`, Gradle multiplataforma, contratos comunes | `shared/`, `gradle/libs.versions.toml`, módulos Gradle |
+| `@web_dev` | Target Wasm, APIs del navegador, PWA, responsive y rendimiento web | `webApp/`, `shared/src/wasmJsMain/` |
+| `@backend_bff_engineer` | BFF Ktor, custodia de claves, cuotas, CORS y observabilidad | `server/` |
 | `@math_engineer` | Currículo, generación de ejercicios, evaluación, progreso | `domain/math/`, `domain/curriculum/`, `domain/progress/`, `domain/lab/` |
 | `@ai_voice_engineer` | Tutor Gemini, TTS, STT, orquestación de voz | `data/tutor/`, `data/voice/`, `domain/tutor/`, `state/VoiceConversationController.kt` |
 | `@graphics_engineer` | Canvas procedural, tinta, avatar 2.5D, Live2D | `graphics/`, `ui/avatar/`, `data/avatar/` |
@@ -60,16 +67,21 @@ Cada agente opera dentro de su jurisdicción y no invade la de otro. Los perfile
    - `.antigravity/security.md`
    - `.antigravity/flujos_de_trabajo_modulos.md`
    - `.antigravity/laboratorio_local.md`
+   - `.antigravity/multiplataforma.md`
    - `.antigravity/skills.md`
    - `.antigravity/agents/<rol>.md`
-4. **VERIFICACIÓN OBLIGATORIA.** Todo cambio debe ejecutar, como mínimo:
+   - ADR vigentes en `docs/decisions/`
+4. **VERIFICACIÓN OBLIGATORIA.** Todo cambio debe ejecutar la matriz que corresponda a su alcance:
    ```bash
+   # Android (hoy)
    ./gradlew :app:testDebugUnitTest :app:assembleDebug
+   # Etapa multiplataforma
+   ./gradlew :shared:allTests :androidApp:assembleDebug :webApp:compileKotlinWasmJs :server:test
    ```
    El reporte de `@qa_engineer` es requisito para cerrar una funcionalidad.
 5. **SECRETOS FUERA DEL REPOSITORIO.** Las claves de Gemini y ElevenLabs viven en `local.properties` (ignorado por Git) o se capturan en la app. Prohibido commitear claves, tokens, keystores o `local.properties`. Prohibido registrarlas en logs.
 6. **SIN GOOGLE PLAY SERVICES POR DEFECTO.** Ninguna dependencia nueva puede arrastrar GMS de forma implícita. ML Kit/TFLite solo detrás de `-PenableMlKitInk=true` o `-PenableTfliteInk=true`.
-7. **DETERMINISMO Y PRUEBAS.** El dominio usa semillas explícitas (`Random(seed)`) y no depende de reloj, red ni estado global. Todo cambio de dominio agrega o ajusta pruebas en `app/src/test/`.
+7. **DETERMINISMO Y PRUEBAS.** El dominio usa semillas explícitas (`Random(seed)`) y no depende de reloj, red ni estado global. Todo cambio de dominio agrega o ajusta pruebas en `app/src/test/` (hoy) y en `shared/src/commonTest/` (desde F1).
 8. **CERO CÁLCULO EN EL TUTOR.** Gemini no recibe la respuesta correcta ni la produce. El contexto matemático lo construye `HaruPromptBuilder` a partir del dominio local.
 9. **PROHIBIDO ROMPER CONTRATOS PÚBLICOS** de `domain/` sin actualizar a todos sus consumidores y sus pruebas en el mismo cambio.
 10. **PROHIBIDO `git push --force`** sobre `main` y prohibido reescribir historial compartido.
@@ -89,6 +101,8 @@ Requerimiento
 
 **Orden de desarrollo:** (1) dominio y contratos, (2) estado y ViewModels, (3) UI y gráficos, (4) integraciones de voz/red, (5) certificación QA y seguridad.
 
+**Migración multiplataforma:** se ejecuta por fases F0 a F8 según `.antigravity/multiplataforma.md`; cada fase tiene un criterio de salida verificable y no se solapa con la siguiente sin evidencia.
+
 ---
 
 ## 5. Lista Negra de Comandos
@@ -106,12 +120,13 @@ Requerimiento
 
 Un cambio está terminado cuando:
 
-1. Compila con `:app:assembleDebug`.
-2. Pasa `:app:testDebugUnitTest`.
+1. Compila con `:app:assembleDebug` (y, en la etapa multiplataforma, con `:androidApp:assembleDebug` y `:webApp:compileKotlinWasmJs`).
+2. Pasa `:app:testDebugUnitTest` (y `:shared:allTests` / `:server:test` cuando aplique).
 3. No introduce secretos ni dependencias GMS.
-4. Respeta la arquitectura y las convenciones de `.antigravity/`.
-5. Tiene reporte favorable de `@qa_engineer` y, cuando toca red/almacenamiento, de `@security_engineer`.
-6. La documentación afectada (`README.md`, `docs/`) fue actualizada por `@technical_writer`.
+4. No filtra APIs de plataforma a `commonMain`.
+5. Respeta la arquitectura y las convenciones de `.antigravity/`.
+6. Tiene reporte favorable de `@qa_engineer` y, cuando toca red/almacenamiento, de `@security_engineer`.
+7. La documentación afectada (`README.md`, `docs/`, ADR) fue actualizada por `@technical_writer`.
 
 ---
 

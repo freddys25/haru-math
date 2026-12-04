@@ -11,7 +11,7 @@
 | Dispositivo o emulador | Android 8.0 (API 26) o superior | `adb devices` |
 | Bash (scripts QA) | Git Bash, WSL o Linux | `bash --version` |
 
-No se requiere Node.js, Python, PostgreSQL ni Docker: el proyecto es Android nativo de módulo único.
+Hoy no se requiere Node.js, Python, PostgreSQL ni Docker: el proyecto es Android nativo de módulo único. Desde la fase F1 se requiere además Node.js 20+ para servir el target web y, opcionalmente, Docker para el BFF (ver sección 9).
 
 ---
 
@@ -132,3 +132,46 @@ adb shell am broadcast -a com.haru.math.RESET_AVATAR_STATE
 - No commitear `local.properties`, `.gradle/`, `build/`, `app/build/`, keystores ni capturas con datos del menor.
 - Antes de cada commit: `git status --short` y revisar que no aparezcan secretos.
 - Los reportes de QA pueden contener rutas locales; no incluirlos si exponen información del entorno.
+
+---
+
+## 9. Laboratorio Multiplataforma (objetivo)
+
+> Disponible a partir de la fase F1. Mientras tanto, aplican los comandos de la sección 3.
+
+### 9.1 Requisitos adicionales
+
+| Componente | Uso |
+| --- | --- |
+| Node.js 20+ | Servir el target Wasm en desarrollo |
+| Navegador Chromium/Firefox | Pruebas del target web |
+| Docker (opcional) | BFF y pruebas de integración |
+
+### 9.2 Comandos
+
+```bash
+# Dominio y pruebas comunes
+./gradlew :shared:allTests
+
+# Android
+./gradlew :androidApp:assembleDebug
+
+# Web (Wasm)
+./gradlew :webApp:compileKotlinWasmJs
+./gradlew :webApp:wasmJsBrowserDevelopmentRun
+
+# BFF
+./gradlew :server:test
+./gradlew :server:run
+```
+
+### 9.3 Variables del BFF
+
+```properties
+GEMINI_API_KEY=
+ELEVENLABS_API_KEY=
+ELEVENLABS_VOICE_ID=JBFqnCBsd6RMkjVDRZzb
+CORS_ALLOWED_ORIGINS=http://localhost:8080
+```
+
+Las claves del BFF nunca se comparten con el cliente ni se incluyen en `local.properties` del proyecto Android.

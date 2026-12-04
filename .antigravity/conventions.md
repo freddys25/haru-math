@@ -109,3 +109,15 @@ Comando de verificación:
 - `README.md` describe instalación, configuración y módulos; se actualiza con cada cambio de comportamiento visible.
 - Las decisiones de diseño nuevas se registran en `docs/superpowers/specs/` con fecha, estado y alternativas consideradas.
 - `board_qa_report.md` y los `qa_*_report.txt` son evidencia de certificación, no documentación de producto.
+
+---
+
+## 9. Kotlin Multiplatform
+
+1. `commonMain` es portable: prohibido `android.*`, `androidx.*` de Android, `java.*` y APIs del navegador.
+2. Toda capacidad de plataforma se declara como `expect` en `commonMain` y se implementa en `androidMain` y `wasmJsMain`.
+3. El dominio se comparte sin duplicación; prohibido bifurcar reglas por plataforma.
+4. Red con **Ktor Client** y `kotlinx.serialization`; prohibido `HttpURLConnection`.
+5. Persistencia con librería multiplataforma (DataStore KMP o SQLDelight), nunca con APIs Android en común.
+6. Las pruebas de dominio viven en `commonTest`; las de UI, en el target correspondiente.
+7. Cambios de versión de Kotlin, AGP o Compose Multiplatform requieren ADR en `docs/decisions/`.
