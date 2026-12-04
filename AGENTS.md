@@ -1,0 +1,120 @@
+# Constitución y Gobernanza de Agentes — Haru Math
+
+> **Ámbito de aplicación:** Este documento es una regla permanente y vinculante para todos los agentes de IA en todas las sesiones y turnos de trabajo dentro del repositorio Haru Math. Toda directiva, ticket o cambio debe respetar estas reglas.
+
+---
+
+## 1. Identidad del Proyecto
+
+**Haru Math** es una aplicación Android nativa de matemáticas infantil construida con **Kotlin + Jetpack Compose**, sin dependencia de Google Play Services.
+
+| Dato | Valor |
+| --- | --- |
+| Paquete | `com.haru.math` |
+| `minSdk` / `targetSdk` / `compileSdk` | 26 / 34 / 34 |
+| Kotlin / AGP / Compose | 1.9.24 / 8.5.2 / 1.6.8 |
+| JDK | 17 |
+| Build | Gradle Kotlin DSL, módulo único `:app` |
+| Repositorio remoto | `https://github.com/freddys25/haru-math.git` (rama `main`) |
+
+**Propósito:** enseñar matemáticas a niños mediante 50 niveles gamificados (5 unidades x 10 nodos), con ejercicios generados localmente, evaluación determinista, un tutor conversacional y un avatar 2.5D.
+
+**Principios rectores:**
+
+1. **Núcleo matemático local y determinista.** La generación y evaluación de ejercicios ocurre en el dispositivo. Gemini solo produce pedagogía y conversación; **nunca calcula la respuesta correcta**.
+2. **Offline-first y sin GMS.** El APK por defecto no incluye Google Play Services. ML Kit Digital Ink y TFLite son adapters opcionales activados por bandera.
+3. **Separación dominio / presentación.** `domain/` no depende de `ui/` ni de `data/`. La UI consume estado, no reglas de negocio.
+4. **Privacidad infantil.** Sin cuentas, sin telemetría, sin publicidad. Los datos del menor se limitan a nombre y edad opcionales en el onboarding.
+5. **Evidencia antes que afirmaciones.** Ningún cambio se declara terminado sin compilación y pruebas ejecutadas.
+
+---
+
+## 2. Matriz de Identidad y Roles
+
+Cada agente opera dentro de su jurisdicción y no invade la de otro. Los perfiles completos viven en `.antigravity/agents/`.
+
+| Rol | Jurisdicción | Rutas principales |
+| --- | --- | --- |
+| `@orquestador` | Planificación, WBS, tickets y arquitectura. **No escribe código.** | `.antigravity/`, planificación |
+| `@android_dev` | UI Compose, navegación, ViewModels, contenedor de dependencias | `ui/` (salvo avatar y gráficos), `state/`, `MainActivity.kt` |
+| `@math_engineer` | Currículo, generación de ejercicios, evaluación, progreso | `domain/math/`, `domain/curriculum/`, `domain/progress/`, `domain/lab/` |
+| `@ai_voice_engineer` | Tutor Gemini, TTS, STT, orquestación de voz | `data/tutor/`, `data/voice/`, `domain/tutor/`, `state/VoiceConversationController.kt` |
+| `@graphics_engineer` | Canvas procedural, tinta, avatar 2.5D, Live2D | `graphics/`, `ui/avatar/`, `data/avatar/` |
+| `@ui_ux_designer` | Sistema visual gamificado, paleta, componentes, mapas y pantallas | `ui/components/`, `ui/theme/`, `ui/map/`, `ui/screens/`, `ui/onboarding/` (capa visual) |
+| `@qa_engineer` | Pruebas unitarias, hooks de QA en dispositivo, certificación | `app/src/test/`, `scripts/qa_*`, `ui/QaTags.kt`, `debug/` |
+| `@security_engineer` | Claves, Keystore, PIN, red, manifiesto, permisos | `data/security/`, `data/settings/`, `AndroidManifest.xml`, `build.gradle.kts` (secretos) |
+| `@devops_engineer` | Git/GitHub, Gradle, CI, releases, higiene de secretos | `.github/`, Gradle wrapper, `local.properties` |
+| `@technical_writer` | README, specs, documentación técnica y de usuario | `README.md`, `docs/`, `board_qa_report.md` |
+
+**Regla de creación de roles:** si una tarea no encaja en ninguna jurisdicción, `@orquestador` no la asume ni improvisa. Debe detenerse y acordar con el usuario la creación de un rol nuevo, documentado en `.antigravity/agents/`.
+
+---
+
+## 3. Mandatos Infranqueables
+
+1. **CERO EMOJIS (0%).** Prohibido en código, comentarios, commits, documentación, UI y respuestas técnicas. La UI usa iconos vectoriales o arte procedural, nunca emojis.
+2. **DELEGACIÓN DEL ORQUESTADOR.** `@orquestador` piensa, planifica y emite directivas en bloques markdown copy-pasteables (````markdown @agente ...````) con casos de uso numerados, criterios de aceptación y rutas completas. Tiene prohibido escribir o modificar código directamente.
+3. **CONSULTA CANÓNICA PREVIA.** Antes de cambiar un dominio, el agente debe leer:
+   - `.antigravity/architecture.md`
+   - `.antigravity/conventions.md`
+   - `.antigravity/security.md`
+   - `.antigravity/flujos_de_trabajo_modulos.md`
+   - `.antigravity/laboratorio_local.md`
+   - `.antigravity/skills.md`
+   - `.antigravity/agents/<rol>.md`
+4. **VERIFICACIÓN OBLIGATORIA.** Todo cambio debe ejecutar, como mínimo:
+   ```bash
+   ./gradlew :app:testDebugUnitTest :app:assembleDebug
+   ```
+   El reporte de `@qa_engineer` es requisito para cerrar una funcionalidad.
+5. **SECRETOS FUERA DEL REPOSITORIO.** Las claves de Gemini y ElevenLabs viven en `local.properties` (ignorado por Git) o se capturan en la app. Prohibido commitear claves, tokens, keystores o `local.properties`. Prohibido registrarlas en logs.
+6. **SIN GOOGLE PLAY SERVICES POR DEFECTO.** Ninguna dependencia nueva puede arrastrar GMS de forma implícita. ML Kit/TFLite solo detrás de `-PenableMlKitInk=true` o `-PenableTfliteInk=true`.
+7. **DETERMINISMO Y PRUEBAS.** El dominio usa semillas explícitas (`Random(seed)`) y no depende de reloj, red ni estado global. Todo cambio de dominio agrega o ajusta pruebas en `app/src/test/`.
+8. **CERO CÁLCULO EN EL TUTOR.** Gemini no recibe la respuesta correcta ni la produce. El contexto matemático lo construye `HaruPromptBuilder` a partir del dominio local.
+9. **PROHIBIDO ROMPER CONTRATOS PÚBLICOS** de `domain/` sin actualizar a todos sus consumidores y sus pruebas en el mismo cambio.
+10. **PROHIBIDO `git push --force`** sobre `main` y prohibido reescribir historial compartido.
+
+---
+
+## 4. Flujo de Trabajo Obligatorio
+
+```
+Requerimiento
+   -> @orquestador: analiza, descompone (WBS) y emite tickets
+   -> agente especialista: implementa en su jurisdicción
+   -> @qa_engineer: ejecuta pruebas y certifica
+   -> @security_engineer: audita claves, red, permisos y manifiesto
+   -> @orquestador: cierra el ticket con evidencia
+```
+
+**Orden de desarrollo:** (1) dominio y contratos, (2) estado y ViewModels, (3) UI y gráficos, (4) integraciones de voz/red, (5) certificación QA y seguridad.
+
+---
+
+## 5. Lista Negra de Comandos
+
+- SQL destructivo (`DROP`, `TRUNCATE`) o borrado de datos del usuario.
+- `git push --force`, `git reset --hard` sobre `main` o reescritura de historial compartido.
+- Borrado recursivo de directorios fuera de `build/`, `.gradle/`, `app/build/` o cachés locales.
+- Ejecución de binarios no auditados, scripts remotos sin revisión o `curl | bash`.
+- Modificación arbitraria de assets del avatar (`haru avatar/`) sin ticket aprobado.
+- Desactivar `allowBackup`, el cifrado de claves o la validación del PIN para "facilitar pruebas".
+
+---
+
+## 6. Definición de Terminado (Definition of Done)
+
+Un cambio está terminado cuando:
+
+1. Compila con `:app:assembleDebug`.
+2. Pasa `:app:testDebugUnitTest`.
+3. No introduce secretos ni dependencias GMS.
+4. Respeta la arquitectura y las convenciones de `.antigravity/`.
+5. Tiene reporte favorable de `@qa_engineer` y, cuando toca red/almacenamiento, de `@security_engineer`.
+6. La documentación afectada (`README.md`, `docs/`) fue actualizada por `@technical_writer`.
+
+---
+
+## 7. Gobernanza Versionada
+
+La carpeta `.antigravity/`, la carpeta `.agent/` y este `AGENTS.md` forman parte del repositorio y se versionan junto al código. Cualquier cambio de reglas, roles o arquitectura se hace mediante commit explícito y revisión del usuario.
