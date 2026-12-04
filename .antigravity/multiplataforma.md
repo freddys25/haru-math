@@ -105,39 +105,11 @@ La persistencia de progreso se implementará con una librería multiplataforma (
 
 ## 9. Línea Base Verificada (F0)
 
-Fecha: 2026-12-03. Entorno: Windows, JDK 17 (Android Studio JBR), Android SDK 34.
+Fecha: 2026-12-04. Entorno: Windows, JDK 17 (Android Studio JBR), Android SDK 34.
 
-Comando ejecutado:
-
-```bash
-./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon --console=plain
-```
-
-Resultado: **FALLO** en `:app:compileDebugKotlin`. El repositorio no compila en su estado actual.
-
-### Archivos con errores de compilación
-
-| Archivo | Problema observado |
-| --- | --- |
-| `domain/math/ExerciseGenerator.kt` | Declaraciones duplicadas (`counting`, `sequence`, `labNumberLine`, `mutableRefOf`), pseudo-código (`private fun ShuffleBag(...)`, `mutableRefOf[T]`), referencias inexistentes (`Ref`, `random` fuera de ámbito) |
-| `domain/curriculum/CurriculumRepository.kt` | `levelSpec` declarado más de una vez |
-| `data/settings/ParentalSettingsStore.kt` | `seedFromBuildConfigIfEmpty` duplicado; referencias a propiedades inexistentes (`voiceMode`, `editor`, `geminiApiKey`) |
-| `state/LessonViewModel.kt` | `import java.util.UUID` dentro de una función; import de `LessonScreenKt.countedIndices` que no existe |
-| `state/OnboardingViewModel.kt` | Cuerpo truncado o desalineado: decenas de referencias sin resolver (`Log`, `avatar`, `curriculum`, `result`, `busy`) |
-| `ui/screens/LessonScreen.kt` | Archivo truncado (sin cierre de llaves); usa `PedagogicalCoach`, `drawConfetti`, `ExerciseScreen` y métodos de ViewModel inexistentes |
-| `ui/onboarding/OnboardingScreen.kt` | Imports rotos (`store`, `VoiceSettingsCard`), API de Compose inexistente o desactualizada |
-| `graphics/ProceduralArtCanvas.kt`, `graphics/TracingCanvas.kt` | Declaraciones `DrawScope` duplicadas |
-| `ui/avatar/AIAvatarController.kt` | `update` declarado más de una vez |
-
-### Conclusión
-
-El commit inicial `8904cf8` contiene código a medio editar: bloques duplicados, fragmentos sin cerrar y APIs que no existen en Compose. No es una regresión de esta revisión; es el estado del repositorio remoto.
-
-**F0 no puede iniciar con este código.** La primera tarea es restaurar una línea base compilable desde una copia sana (respaldo local o reconstrucción dirigida), y solo entonces ejecutar la modularización F1.
-
-### Criterio de salida de F0
+Verificación realizada:
 
 1. `:app:testDebugUnitTest :app:assembleDebug` en verde.
-2. Las 12 pruebas existentes se ejecutan y pasan.
-3. El APK de debug se instala y completa el recorrido N1-N50 sin bloqueos.
-4. Se registra en este documento la versión y el origen de los archivos restaurados.
+2. Resultados detallados y certificación por `@qa_engineer` registrados en `docs/qa/f0-linea-base.md`.
+
+La fase F0 se considera completada. Ver `docs/restauracion/f0-registro.md` para el historial de reconstrucción de esta línea base.

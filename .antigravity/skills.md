@@ -78,7 +78,63 @@ Bajo ninguna circunstancia un agente debe solicitar o ejecutar:
 
 ---
 
-## 5. Comandos de Referencia
+## 5. Informe de Conocimiento Obligatorio
+
+Toda skill que emita una orden, ticket, directiva o recomendación accionable debe devolver, en el mismo turno, un **informe de conocimiento** en formato copy-pasteable. Sin informe, la orden no es válida y el agente receptor debe rechazarla.
+
+### 5.1 Reglas
+
+1. Se entrega junto con la orden, nunca después ni en un turno separado.
+2. Va dentro de un bloque de código con cuatro comillas invertidas para que se copie sin perder formato.
+3. Se escribe en español, con Cero Emojis, sin claves, tokens, PII ni rutas locales absolutas.
+4. Separa siempre hechos verificados de supuestos. Lo no comprobado se declara como duda, no como certeza.
+5. Incluye la orden completa y literal, no un resumen.
+6. Cita las fuentes consultadas con ruta relativa al repositorio.
+7. Declara el comando de verificación y su criterio de aceptación.
+8. Si la skill solo investiga y no emite orden, el informe se rotula "sin orden" y puede omitirse.
+9. `@orquestador` adjunta el informe al ticket y lo archiva en el cierre.
+
+### 5.2 Plantilla canónica
+
+````markdown
+## Informe de conocimiento
+
+- Skill: <nombre de la skill>
+- Agente que la invoca: @<rol>
+- Fase: <F0 a F8>
+- Fecha: <AAAA-MM-DD>
+- Motivo: <requerimiento del usuario en una frase>
+
+## Fuentes consultadas
+- `<ruta/relativa/archivo>`: <qué se verificó>
+- `.antigravity/<documento>.md`: <regla aplicada>
+
+## Hechos verificados
+1. <hallazgo con evidencia: archivo, línea o comando>
+
+## Supuestos y dudas
+1. <lo que no se pudo comprobar y por qué>
+
+## Decisión
+<qué se ordena y por qué, en dos o tres frases>
+
+## Orden emitida
+<texto completo y literal del ticket o directiva>
+
+## Riesgos
+- <riesgo>: <mitigación>
+
+## Verificación
+- Comando: <comando exacto>
+- Criterio de aceptación: <resultado esperado>
+
+## Siguiente paso
+<rol y ticket que continúa>
+````
+
+---
+
+## 6. Comandos de Referencia
 
 ```bash
 # Verificación mínima obligatoria (etapa actual, módulo único)
@@ -120,7 +176,7 @@ Nunca se commitean ni se exponen al cliente.
 
 ---
 
-## 6. Protocolo ante Duda
+## 7. Protocolo ante Duda
 
 Si un agente no tiene certeza de si un comando o archivo está en su jurisdicción:
 

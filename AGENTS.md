@@ -85,6 +85,7 @@ Cada agente opera dentro de su jurisdicción y no invade la de otro. Los perfile
 8. **CERO CÁLCULO EN EL TUTOR.** Gemini no recibe la respuesta correcta ni la produce. El contexto matemático lo construye `HaruPromptBuilder` a partir del dominio local.
 9. **PROHIBIDO ROMPER CONTRATOS PÚBLICOS** de `domain/` sin actualizar a todos sus consumidores y sus pruebas en el mismo cambio.
 10. **PROHIBIDO `git push --force`** sobre `main` y prohibido reescribir historial compartido.
+11. **INFORME DE CONOCIMIENTO POR SKILL.** Toda skill que emita una orden, directiva o ticket debe entregar, en el mismo turno y en formato copy-pasteable, un informe de conocimiento con fuentes consultadas, hechos verificados, supuestos, decisión, orden literal, riesgos y verificación. El formato canónico vive en `.antigravity/skills.md` sección 5. Sin informe no hay orden válida.
 
 ---
 

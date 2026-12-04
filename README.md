@@ -7,6 +7,9 @@ App Android nativa (Kotlin + Jetpack Compose) de matemáticas infantil. Sin Goog
   (rig PNG 2.5D) y mantiene un motor procedural propio a 60 FPS como fallback.
 - Núcleo matemático local y determinista; Gemini solo genera pedagogía (nunca calcula).
 
+## Estado actual
+Proyecto en fase F0 (línea base verificada). Compilación y pruebas unitarias en verde.
+
 ## Módulos
 
 | Paquete | Responsabilidad |

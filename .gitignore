@@ -1,7 +1,14 @@
 local.properties
+keystore.properties
 *.keystore
 *.jks
+*.p12
+*.pem
+.env
+.env.*
+!.env.example
 .gradle/
+.kotlin/
 app/build/
 build/
 .idea/
