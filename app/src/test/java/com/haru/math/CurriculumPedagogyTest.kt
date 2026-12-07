@@ -75,22 +75,22 @@ class CurriculumPedagogyTest {
     }
 
     @Test
-    fun `las instrucciones de los ejercicios no spoilean el resultado`() {
-        // N20/30/40/50 son cofres: mencionan la unidad con cifras ("Unidad 2").
-        // N45 muestra a propósito la notación «a / b» con cifras: el divisor es
-        // parte del enunciado, no un spoiler del cociente.
-        val niveles = ((11..18) + (21..28) + (31..38) + (41..44) + listOf(46, 48)).toList()
-        niveles.forEach { level ->
+    fun `los guiones hablados no spoilean el resultado en ningun nivel`() {
+        // Regla de T-MATH-02: mientras el ejercicio está pendiente, ni la bienvenida
+        // ni la pista estratégica pueden contener la respuesta esperada como número.
+        // La celebración queda fuera porque solo se escucha al acertar.
+        repository.getAllLevels().forEach { spec ->
             (0 until 20).forEach { attempt ->
-                val payload = pedagogy(level, attempt)
+                val payload = pedagogy(spec.levelNumber, attempt)
                 val expected = payload.expectedAnswer
                 val spoiler = Regex("""(?<!\d)${Regex.escape(expected)}(?!\d)""")
                 assertFalse(
-                    "N$level/$attempt spoiler=$expected en ${payload.introSpeech}",
+                    "N${spec.levelNumber}/$attempt spoiler=$expected en ${payload.introSpeech}",
                     spoiler.containsMatchIn(payload.introSpeech),
                 )
                 assertFalse(
-                    "N$level/$attempt consejo con spoiler=$expected",
+                    "N${spec.levelNumber}/$attempt consejo con spoiler=$expected " +
+                        "en ${payload.strategicTipSpeech}",
                     spoiler.containsMatchIn(payload.strategicTipSpeech),
                 )
             }
@@ -99,12 +99,12 @@ class CurriculumPedagogyTest {
 
     @Test
     fun `los guiones exactos de la especificacion estan presentes`() {
-        assertTrue(pedagogy(1, 0).introSpeech.contains("cesta está completamente vacía"))
+        assertTrue(pedagogy(1, 0).introSpeech.contains("toca cada objeto"))
         assertTrue(pedagogy(14, 3).introSpeech.startsWith("¡Los Amigos del Diez!"))
         assertTrue(pedagogy(15, 0).introSpeech.contains("el orden no cambia el resultado"))
         assertTrue(pedagogy(47, 0).introSpeech.contains("pastel está dividido en"))
-        assertTrue(pedagogy(47, 0).introSpeech.contains("Escribe el"))
-        assertTrue(pedagogy(45, 0).introSpeech.contains("signo") || pedagogy(45, 1).introSpeech.contains("/"))
+        assertTrue(pedagogy(47, 0).introSpeech.contains("escribe la fracción"))
+        assertTrue((0 until 2).all { pedagogy(45, it).introSpeech.contains("dividir") })
         assertTrue(pedagogy(9, 0).introSpeech.startsWith("¡Bienvenido a nuestro primer laboratorio!"))
         assertTrue(pedagogy(49, 0).introSpeech.startsWith("¡Bienvenido al Laboratorio de Fracciones!"))
     }

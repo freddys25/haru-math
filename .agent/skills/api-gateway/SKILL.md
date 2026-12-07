@@ -1,69 +1,37 @@
 ---
 name: api-gateway
-description: Metodología para el BFF en Ktor de Haru Math: custodia de claves de Gemini y ElevenLabs, cuotas, CORS, sesiones anónimas, validación y observabilidad sin datos personales.
+description: Metodologia para el BFF en Ktor de Haru Math: custodia de claves de Gemini y ElevenLabs, cuotas por IP/sesion, CORS estricto, validacion de esquemas y observabilidad sin PII.
 ---
 
-# Metodología del BFF — Haru Math
+# Metodologia del BFF — Haru Math
 
 ## 1. Principios
 
-1. Las claves de terceros solo viven en el servidor.
-2. El BFF no calcula matemáticas ni pedagogía: transporta y protege.
-3. Todo request se valida, se limita y se mide.
-4. No se registran datos del menor ni contenido completo de conversaciones.
+1. Las claves de terceros solo viven en variables de entorno del servidor.
+2. El BFF no calcula matematicas ni pedagogia: transporta, valida y protege.
+3. Todo request se valida en esquema y tamano, se limita por IP/sesion y usa timeouts explicitos.
+4. No se registran datos del menor ni prompts completos en logs.
+5. Nunca cerrar `sharedHttpClient` dentro de rutas o handlers individuales.
 
 ## 2. Endpoints
 
-| Método | Ruta | Función |
+| Metodo | Ruta | Funcion |
 | --- | --- | --- |
-| `POST` | `/tutor` | Proxy a Gemini con contexto pedagógico |
-| `POST` | `/tts` | Proxy a ElevenLabs, devuelve audio |
+| `POST` | `/tutor` | Proxy a Gemini con cabecera `x-goog-api-key` y respuesta normalizada `{emotion, text}` |
+| `POST` | `/tts` | Proxy a ElevenLabs (`eleven_flash_v2_5` por defecto), devuelve `audio/mpeg` |
 | `GET` | `/health` | Estado del servicio |
 
-## 3. Configuración
+## 3. Reglas de Seguridad
 
-- Claves por variables de entorno: `GEMINI_API_KEY`, `ELEVENLABS_API_KEY`, `ELEVENLABS_VOICE_ID`.
-- Sin valores por defecto en el repositorio.
-- Puerto y entorno por configuración, no hardcodeados.
-- TLS obligatorio en producción.
+- Enviar clave a Gemini por cabecera `x-goog-api-key`, nunca en query string.
+- Verificar `response.status.isSuccess()` antes de reenviar respuestas al cliente.
+- CORS por lista blanca exacta (`CORS_ALLOWED_ORIGINS`) sin `*` ni `http` forzado sobre dominios `https`.
+- Cuotas por `X-Haru-Session` o IP (`RateLimit` con `requestKey`).
 
-## 4. Validación
-
-- Esquema estricto de request (tipo, tamaño máximo, campos permitidos).
-- Rechazo de campos extra y de payloads fuera de rango.
-- Timeout y cancelación hacia el proveedor.
-- Respuestas de error normalizadas, sin trazas internas.
-
-## 5. Control de Abuso
-
-- Cuota por IP y por sesión anónima.
-- Límite de peticiones por minuto y por día.
-- Límite de tamaño de texto y de audio.
-- Circuit breaker ante fallos del proveedor.
-- Registro de métricas agregadas, sin PII.
-
-## 6. CORS y Sesión
-
-- Lista blanca de dominios de la app.
-- Métodos y cabeceras permitidos explícitos.
-- Sesión anónima firmada para cuotas; sin cuentas ni datos personales.
-
-## 7. Observabilidad
-
-- Latencia, tasa de error y consumo por endpoint.
-- Alertas por cuota agotada o error sostenido.
-- Logs sin prompts completos, audio, nombre ni edad.
-
-## 8. Pruebas
-
-- Unitarias de validación y cuotas.
-- Integración con mocks de Gemini y ElevenLabs.
-- Prueba de rechazo de CORS y de payload malformado.
-
-## 9. Verificación
+## 4. Verificacion y Entregable
 
 ```bash
-./gradlew :server:test
+./gradlew :server:test --no-daemon --console=plain
 ```
 
-Criterios: cliente web sin claves, cuotas activas, CORS restringido, sin PII en logs.
+Al finalizar cualquier orden usando esta skill, emite el **Informe de conocimiento** obligatorio definido en `.antigravity/skills.md` seccion 5, sin emojis.

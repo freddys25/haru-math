@@ -4,6 +4,7 @@ import com.haru.math.domain.tutor.HaruEmotion
 import com.haru.math.domain.tutor.HaruPromptBuilder
 import com.haru.math.domain.tutor.TutorContext
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,15 +29,24 @@ class HaruPromptBuilderTest {
     )
 
     @Test
-    fun `el system instruction lleva el estado en json y la regla cero spoilers`() {
+    fun `el system instruction remoto no incluye la solucion`() {
         val instruction = builder.buildSystemInstruction(context)
-        assertTrue(instruction.contains("\"resultado_correcto_interno\""))
-        assertTrue(instruction.contains("56"))
+        assertFalse(instruction.contains("resultado_correcto_interno"))
+        assertFalse(instruction.contains("56"))
         assertTrue(instruction.contains("REGLA CERO SPOILERS"))
-        assertTrue(instruction.contains("NUNCA digas el valor"))
+        assertTrue(instruction.contains("NUNCA digas"))
         assertTrue(instruction.contains("[EMOCION:"))
         assertTrue(instruction.contains("dedos"))
         assertTrue(instruction.contains("cuaderno"))
+    }
+
+    @Test
+    fun `el system instruction conserva el contexto pedagogical sin la solucion`() {
+        val instruction = builder.buildSystemInstruction(context)
+        assertTrue(instruction.contains("La multiplicación"))
+        assertTrue(instruction.contains("Los números difíciles"))
+        assertTrue(instruction.contains("Cuenta los grupos de uno en uno."))
+        assertTrue(instruction.contains("\"respuesta_del_nino\":\"54\""))
     }
 
     @Test
@@ -51,5 +61,29 @@ class HaruPromptBuilderTest {
         val reply = builder.parseReply("Mira la recta numérica.")
         assertEquals(HaruEmotion.EXPLICANDO, reply.emotion)
         assertEquals("Mira la recta numérica.", reply.text)
+    }
+
+    @Test
+    fun `el system instruction sanea una pista local con spoiler numerico`() {
+        val contaminated = context.copy(
+            resultado_correcto_interno = "56",
+            pista_local = "El producto es 56, cuenta los grupos.",
+        )
+        val instruction = builder.buildSystemInstruction(contaminated)
+        assertFalse(instruction.contains("56"))
+        assertFalse(instruction.contains("El producto es 56"))
+        assertTrue(instruction.contains("Mira la pizarra y cuenta despacio conmigo"))
+        assertEquals("El producto es 56, cuenta los grupos.", contaminated.pista_local)
+    }
+
+    @Test
+    fun `el system instruction sanea una pista local con spoiler en palabras`() {
+        val contaminated = context.copy(
+            resultado_correcto_interno = "56",
+            pista_local = "Piensa en cincuenta y seis grupos.",
+        )
+        val instruction = builder.buildSystemInstruction(contaminated)
+        assertFalse(instruction.contains("cincuenta y seis", ignoreCase = true))
+        assertTrue(instruction.contains("Vamos paso a paso."))
     }
 }

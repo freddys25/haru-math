@@ -55,6 +55,9 @@ data class ExerciseUiState(
     val numerator: String = "",
     val denominator: String = "",
     val signNegative: Boolean = false,
+    val countedIndices: Set<Int> = emptySet(),
+    val objetosContados: Int = 0,
+    val backgroundColor: Int = 0xFFFFFFFF.toInt(),
 )
 
 class ExerciseViewModel(
@@ -77,6 +80,10 @@ class ExerciseViewModel(
     private var welcomeFallbackJob: Job? = null
     private var strategicTipJob: Job? = null
     private var tipShownFor: String? = null
+    
+    fun reiniciarConteo() {
+        state = state.copy(countedIndices = emptySet(), objetosContados = 0)
+    }
 
     /** Único punto de salida de voz: sincroniza siempre la tarjeta "Haru te dice". */
     private fun speak(text: String, emotion: HaruEmotion, onDone: () -> Unit = {}) {

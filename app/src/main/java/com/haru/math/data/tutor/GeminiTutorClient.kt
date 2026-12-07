@@ -6,6 +6,7 @@ import com.haru.math.domain.tutor.HaruPromptBuilder
 import com.haru.math.domain.tutor.TutorClient
 import com.haru.math.domain.tutor.TutorContext
 import com.haru.math.domain.tutor.TutorReply
+import com.haru.math.domain.tutor.TutorReplyGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -86,9 +87,13 @@ class GeminiTutorClient(
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) : TutorClient {
 
-    override suspend fun ask(context: TutorContext): TutorReply = askInternal(context).reply
+    override suspend fun ask(context: TutorContext): TutorReply =
+        TutorReplyGuard.guard(askInternal(context).reply, context)
 
-    /** Igual que [ask], pero expone latencia y texto crudo para verificar [EMOCION:...]. */
+    /**
+     * Igual que [ask], pero sin el filtro anti-spoiler: expone latencia y texto
+     * crudo para que el bucle QA pueda detectar si el modelo filtró la solución.
+     */
     suspend fun askDebug(context: TutorContext): GeminiDebugReply {
         val result = askInternal(context)
         Log.i(

@@ -113,3 +113,10 @@ Verificación realizada:
 2. Resultados detallados y certificación por `@qa_engineer` registrados en `docs/qa/f0-linea-base.md`.
 
 La fase F0 se considera completada. Ver `docs/restauracion/f0-registro.md` para el historial de reconstrucción de esta línea base.
+
+## 10. Estado Parcial Verificado de F1 y Puente hacia F2/F3
+
+- `:shared` ya expone `androidTarget` y `wasmJs`, aloja el dominio determinista y los puertos base (`SecureStore`, `CryptoRandom`, `PinHasher`, `AssetLocator`, `TtsEngine`, `SpeechInput`, `AvatarHost`, `PlatformInfo`) en `commonMain`.
+- `:app` consume `project(":shared")` y elimina sus copias duplicadas de `domain/`.
+- `:webApp` y `:server` compilan y ejecutan pruebas unitarias base en Gradle.
+- El salto a UI compartida con Compose Multiplatform y cliente HTTP Ktor en `wasmJs` (`F2`/`F3`) requiere aprobar `docs/decisions/0002-actualizacion-kmp-cmp-ktor.md` (Kotlin 2.x + Compose Multiplatform + Ktor 3.x) y renombrar o delegar `:app` a `:androidApp` cuando la UI resida en `shared/commonMain`.

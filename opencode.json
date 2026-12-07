@@ -1,0 +1,42 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "instructions": [
+    ".antigravity/architecture.md",
+    ".antigravity/conventions.md",
+    ".antigravity/security.md",
+    ".antigravity/multiplataforma.md",
+    ".antigravity/flujos_de_trabajo_modulos.md",
+    ".antigravity/skills.md"
+  ],
+  "permission": {
+    "read": {
+      "*": "allow",
+      "local.properties": "deny",
+      "*.keystore": "deny",
+      "*.jks": "deny",
+      "*.p12": "deny",
+      "*.pem": "deny",
+      ".env": "deny",
+      ".env.*": "deny"
+    },
+    "skill": {
+      "*": "allow"
+    },
+    "bash": {
+      "*": "ask",
+      "git status*": "allow",
+      "git diff*": "allow",
+      "git log*": "allow",
+      "git check-ignore*": "allow",
+      "git ls-files*": "allow",
+      "./gradlew *": "allow",
+      ".\\gradlew.bat *": "allow",
+      "gradlew.bat *": "allow",
+      "git push --force*": "deny",
+      "git push -f*": "deny",
+      "git reset --hard*": "deny",
+      "git clean -fdx*": "deny",
+      "rm -rf *": "deny"
+    }
+  }
+}

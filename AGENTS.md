@@ -14,7 +14,7 @@
 | `minSdk` / `targetSdk` / `compileSdk` | 26 / 34 / 34 |
 | Kotlin / AGP / Compose | 1.9.24 / 8.5.2 / 1.6.8 |
 | JDK | 17 |
-| Build | Gradle Kotlin DSL; hoy `:app`, objetivo multiplataforma `:shared` + `:androidApp` + `:webApp` + `:server` |
+| Build | Gradle Kotlin DSL; hoy `:shared` + `:app` + `:webApp` + `:server`, objetivo tras F3 `:shared` + `:androidApp` + `:webApp` + `:server` |
 | Plataformas objetivo | Android nativo y Web (Wasm) con Kotlin Multiplatform + Compose Multiplatform |
 | Servidor | Ktor (BFF que custodia claves y aplica cuotas) |
 | Repositorio remoto | `https://github.com/freddys25/haru-math.git` (rama `main`) |
@@ -52,8 +52,10 @@ Cada agente opera dentro de su jurisdicción y no invade la de otro. Los perfile
 | `@security_engineer` | Claves, Keystore, PIN, red, manifiesto, permisos | `data/security/`, `data/settings/`, `AndroidManifest.xml`, `build.gradle.kts` (secretos) |
 | `@devops_engineer` | Git/GitHub, Gradle, CI, releases, higiene de secretos | `.github/`, Gradle wrapper, `local.properties` |
 | `@technical_writer` | README, specs, documentación técnica y de usuario | `README.md`, `docs/`, `board_qa_report.md` |
+| `@software_architect` | Auditoría arquitectónica de solo lectura | Todo el repo (solo lectura) |
+| `@systems_analyst` | Análisis profundo de contratos y brechas (solo lectura) | Todo el repo (solo lectura) |
 
-**Regla de creación de roles:** si una tarea no encaja en ninguna jurisdicción, `@orquestador` no la asume ni improvisa. Debe detenerse y acordar con el usuario la creación de un rol nuevo, documentado en `.antigravity/agents/`.
+**Regla de creación de roles:** si una tarea no encaja en ninguna jurisdicción, `@orquestador` no la asume ni improvisa. Debe detenerse y acordar con el usuario la creación de un rol nuevo, documentado en `.antigravity/agents/` y `.opencode/agents/`.
 
 ---
 
@@ -73,9 +75,9 @@ Cada agente opera dentro de su jurisdicción y no invade la de otro. Los perfile
    - ADR vigentes en `docs/decisions/`
 4. **VERIFICACIÓN OBLIGATORIA.** Todo cambio debe ejecutar la matriz que corresponda a su alcance:
    ```bash
-   # Android (hoy)
-   ./gradlew :app:testDebugUnitTest :app:assembleDebug
-   # Etapa multiplataforma
+   # Estado actual (:shared integrado con :app, + :webApp y :server)
+   ./gradlew :shared:allTests :app:testDebugUnitTest :app:assembleDebug :webApp:compileKotlinWasmJs :server:test
+   # Objetivo tras F3 (:app migrado a :androidApp)
    ./gradlew :shared:allTests :androidApp:assembleDebug :webApp:compileKotlinWasmJs :server:test
    ```
    El reporte de `@qa_engineer` es requisito para cerrar una funcionalidad.
@@ -121,8 +123,8 @@ Requerimiento
 
 Un cambio está terminado cuando:
 
-1. Compila con `:app:assembleDebug` (y, en la etapa multiplataforma, con `:androidApp:assembleDebug` y `:webApp:compileKotlinWasmJs`).
-2. Pasa `:app:testDebugUnitTest` (y `:shared:allTests` / `:server:test` cuando aplique).
+1. Compila con `:app:assembleDebug` (o `:androidApp:assembleDebug` tras F3) y `:webApp:compileKotlinWasmJs`.
+2. Pasa `:shared:allTests`, `:app:testDebugUnitTest` y `:server:test`.
 3. No introduce secretos ni dependencias GMS.
 4. No filtra APIs de plataforma a `commonMain`.
 5. Respeta la arquitectura y las convenciones de `.antigravity/`.
@@ -133,4 +135,4 @@ Un cambio está terminado cuando:
 
 ## 7. Gobernanza Versionada
 
-La carpeta `.antigravity/`, la carpeta `.agent/` y este `AGENTS.md` forman parte del repositorio y se versionan junto al código. Cualquier cambio de reglas, roles o arquitectura se hace mediante commit explícito y revisión del usuario.
+Las carpetas `.antigravity/`, `.opencode/`, `.agent/`, el archivo `opencode.json` y este `AGENTS.md` forman parte del repositorio y se versionan junto al código. OpenCode ejecuta las órdenes mediante `opencode.json`, `AGENTS.md`, `.opencode/agents/*.md` y `.opencode/skills/*/SKILL.md`. Cualquier cambio de reglas, roles o arquitectura se hace mediante commit explícito y revisión del usuario.

@@ -110,6 +110,23 @@ class DigitGuidanceTest {
     }
 
     @Test
+    fun `el enunciado hablado de respaldo no revela el resultado pendiente`() {
+        val exercise = Exercise(
+            id = "n1.1-test",
+            levelId = LevelId(1, 1),
+            operation = Operation.COUNT,
+            prompt = "Mira las manzanas y escribe cuántas hay.",
+            visual = VisualSpec(VisualKind.COUNT_OBJECTS, count = 3, label = "manzanas"),
+            expectedResult = "3",
+            stepByStepBreakdown = emptyList(),
+            scaffold = ScaffoldLevel.FULL_TRACE,
+        )
+        val spoken = builder.spokenExercise(exercise)
+        assertFalse(spoken.contains("tres", ignoreCase = true))
+        assertFalse(spoken.contains("3"))
+    }
+
+    @Test
     fun `el conteo en voz alta llega hasta nueve`() {
         assertEquals("¡Uno, dos, tres, cuatro, cinco, seis!", builder.countAloud(6))
         assertEquals("¡Uno, dos, tres, cuatro, cinco, seis, siete, ocho, nueve!", builder.countAloud(9))

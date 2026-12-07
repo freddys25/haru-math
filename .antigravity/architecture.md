@@ -2,16 +2,16 @@
 
 ## 1. Identificación y Propósito
 
-Haru Math es una aplicación Android nativa, de módulo único (`:app`), orientada al aprendizaje de matemáticas en edad infantil. Combina un currículo de 50 niveles, un motor matemático local determinista, un tutor conversacional (Gemini) que solo aporta pedagogía y un avatar 2.5D con motor procedural de respaldo.
+Haru Math es una aplicación Android (`:app`) respaldada por un núcleo compartido Kotlin Multiplatform (`:shared`), junto con los módulos objetivo web (`:webApp`) y BFF (`:server`). Combina un currículo de 50 niveles, un motor matemático local determinista, un tutor conversacional (Gemini) que solo aporta pedagogía y un avatar 2.5D con motor procedural de respaldo.
 
-> **Arquitectura objetivo:** migración a Kotlin Multiplatform + Compose Multiplatform (Android + Web/Wasm) con BFF en Ktor. Ver `docs/decisions/0001-multiplataforma-kmp-cmp.md` y `.antigravity/multiplataforma.md`. Este documento describe el estado actual y debe leerse junto con esa hoja de ruta.
+> **Arquitectura objetivo:** migración completa a Kotlin Multiplatform + Compose Multiplatform (Android + Web/Wasm) con BFF en Ktor. Ver `docs/decisions/0001-multiplataforma-kmp-cmp.md`, `docs/decisions/0002-actualizacion-kmp-cmp-ktor.md` y `.antigravity/multiplataforma.md`.
 
 **Restricciones estructurales:**
 
 1. **Sin Google Play Services.** El APK por defecto no arrastra GMS. Las dependencias opcionales (ML Kit Digital Ink, TFLite) se activan por bandera de Gradle.
 2. **El cálculo es local.** Gemini nunca recibe ni produce la respuesta correcta.
-3. **El dominio no conoce Android.** `domain/` es Kotlin puro; no importa `android.*`, `androidx.*` ni `com.haru.math.ui`.
-4. **Un solo módulo.** No se crean módulos Gradle nuevos sin ticket de arquitectura aprobado.
+3. **El dominio es portable.** `shared/commonMain/kotlin/com/haru/math/domain/` es Kotlin puro; no importa `android.*`, `androidx.*` de Android, `java.*`, `data/`, `ui/`, `graphics/` ni `state/`.
+4. **Control modular.** `:app` consume `project(":shared")`; no se crean módulos Gradle nuevos ni se duplican archivos de `domain/` en `:app` sin ticket de arquitectura aprobado.
 
 ---
 
@@ -69,12 +69,13 @@ flowchart TD
 
 | Paquete | Responsabilidad | Archivos representativos |
 | --- | --- | --- |
-| `domain/curriculum` | Catálogo de 5 unidades x 10 nodos, contrato `LevelSpec`, estados de acceso y modo QA | `CurriculumModels.kt`, `CurriculumRepository.kt`, `CurriculumSpeechCatalog.kt` |
-| `domain/math` | Generación determinista por nivel, evaluación, diagnóstico de errores, números en palabras | `ExerciseGenerator.kt`, `MathEvaluationEngine.kt`, `MathModels.kt`, `NumberWords.kt` |
-| `domain/tutor` | Contratos de tutor, voz y avatar; construcción del prompt pedagógico | `HaruPromptBuilder.kt`, `TutorModels.kt`, `VoicePorts.kt` |
-| `domain/lab` | Narración local del laboratorio por unidad | `LabNarrator.kt` |
-| `domain/progress` | Avance del menor (implementación en memoria) | `ProgressRepository.kt` |
-| `domain/security` | Hash de PIN con sal | `PinHasher.kt` |
+| `shared/.../domain/curriculum` | Catálogo de 5 unidades x 10 nodos, contrato `LevelSpec`, estados de acceso y modo QA | `CurriculumModels.kt`, `CurriculumRepository.kt`, `CurriculumSpeechCatalog.kt` |
+| `shared/.../domain/math` | Generación determinista por nivel, evaluación, diagnóstico de errores, números en palabras | `ExerciseGenerator.kt`, `MathEvaluationEngine.kt`, `MathModels.kt`, `NumberWords.kt` |
+| `shared/.../domain/tutor` | Contratos de tutor, voz y avatar; construcción del prompt pedagógico y filtro anti-spoiler | `HaruPromptBuilder.kt`, `TutorModels.kt`, `TutorReplyGuard.kt`, `VoicePorts.kt` |
+| `shared/.../domain/lab` | Narración local del laboratorio por unidad | `LabNarrator.kt` |
+| `shared/.../domain/progress` | Avance del menor (implementación en memoria, sin dependencia de UI) | `ProgressRepository.kt` |
+| `shared/.../domain/security` | Hash de PIN con sal y SHA-256 portable | `PinHasher.kt`, `Sha256.kt` |
+| `shared/.../domain/ports` | Contratos `expect/actual` multiplataforma | `SecureStore.kt`, `CryptoRandom.kt`, `AssetLocator.kt`, `TtsEngine.kt`, `SpeechInput.kt`, `AvatarHost.kt`, `PlatformInfo.kt` |
 | `state` | ViewModels, contenedor de dependencias, orquestación de voz | `AppContainer.kt`, `*ViewModel.kt`, `VoiceConversationController.kt` |
 | `data/tutor` | Cliente HTTP de Gemini | `GeminiTutorClient.kt` |
 | `data/voice` | TTS nativo, ElevenLabs, Vosk, selección y fallback | `VoiceManager.kt`, `VoskVoiceListener.kt`, `ElevenLabsTtsClient.kt` |

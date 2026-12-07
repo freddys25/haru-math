@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Receiver solo disponible en compilaciones debug para pruebas de avatar -->
+        <receiver
+            android:name=".ui.avatar.DebugAvatarReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.harumath.DEBUG_AVATAR_STATE" />
+                <action android:name="com.haru.math.RESET_AVATAR_STATE" />
+                <action android:name="com.haru.math.SET_AVATAR_STATE" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

@@ -7,7 +7,9 @@ pluginManagement {
 }
 
 dependencyResolutionManagement {
-    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    // PREFER_PROJECT: el plugin Kotlin/JS registra el repositorio de
+    // distribuciones de Node en el proyecto; FAIL_ON_PROJECT_REPOS lo bloquea.
+    repositoriesMode.set(RepositoriesMode.PREFER_PROJECT)
     repositories {
         google()
         mavenCentral()
@@ -16,3 +18,6 @@ dependencyResolutionManagement {
 
 rootProject.name = "HaruMath"
 include(":app")
+include(":server")
+include(":webApp")
+include(":shared")

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,13 +21,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.haru.math.domain.curriculum.CurriculumRepository
 import com.haru.math.domain.curriculum.LevelId
 import com.haru.math.domain.curriculum.NodeType
 import com.haru.math.domain.math.Exercise
 import com.haru.math.domain.math.VisualKind
+import com.haru.math.graphics.drawConfetti
 import com.haru.math.state.ExerciseViewModel
+import com.haru.math.state.ExerciseUiState
+import com.haru.math.ui.components.PedagogicalCoach
+import com.haru.math.ui.exercise.ExerciseScreen
 import com.haru.math.ui.components.TopStatusBar
 import com.haru.math.ui.qaTag
 
@@ -49,7 +55,7 @@ fun LessonScreen(
     val exercise = viewModel.state.exercise
     val levelId = exercise?.levelId?.raw ?: levelIdRaw
     val objectCount = exercise?.visual?.count ?: 0
-    val countedIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var countedIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
 
     // Narración obligatoria al entrar al nivel y en cada ejercicio nuevo.
     LaunchedEffect(levelId) {
@@ -60,13 +66,14 @@ fun LessonScreen(
         val currentId = exercise?.id
         if (currentId != null && previousExerciseId != null && currentId != previousExerciseId) {
             objectsTapped = 0
+            countedIndices = emptySet()
             viewModel.speakExercisePrompt()
         }
         previousExerciseId = currentId
     }
 
     // Botón discreto para contar de nuevo (reinicia el conteo desde cero)
-    val showResetButton = countedIndices.size > 0 && countedIndices.size < objectCount
+    val showResetButton = countedIndices.isNotEmpty() && countedIndices.size < objectCount
 
     Column(Modifier.fillMaxSize()) {
         TopStatusBar(
@@ -105,6 +112,24 @@ fun LessonScreen(
                     style = MaterialTheme.typography.body2,
                     color = Color(0xFF46A302),
                 )
+            }
+            if (showResetButton) {
+                Spacer(Modifier.height(6.dp))
+                Button(
+                    onClick = {
+                        viewModel.reiniciarConteo()
+                        objectsTapped = 0
+                        countedIndices = emptySet()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        "Contar de nuevo",
+                        style = MaterialTheme.typography.body1,
+                        color = Color.White,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
             if (levelId == "1.6") {
                 val vecinos = exercise?.visual?.label
@@ -153,46 +178,14 @@ fun LessonScreen(
                 onObjectTapped = { index ->
                     if (objectCount == 0) {
                         viewModel.explainZero()
-                    } else {
-                        // Evita contar el mismo índice dos veces
-                        if (!countedIndices.contains(index)) {
-                            // Marcar este índice como contado
-                            viewModel.marcarComoContado(index)
-                            objectsTapped = countedIndices.size
-                            
-                            // Si se presiona "Contar de nuevo", reiniciar todo
-                            if (showResetButton && index == -1) {
-                                viewModel.reiniciarConteo()
-                                objectsTapped = 0
-                                countedIndices = emptySet()
-                            }
-                        }
+                    } else if (!countedIndices.contains(index)) {
+                        countedIndices = countedIndices + index
+                        objectsTapped = countedIndices.size
+                        viewModel.onObjectTapped(objectsTapped)
                     }
                 },
                 onStageElementTapped = { value -> viewModel.onStageElementTapped(value) },
             )
         }
-        // Mostrar botón "Contar de nuevo" cuando hay objetos ya contados
-        if (showResetButton) {
-            Spacer(Modifier.height(8.dp))
-            Button(
-                onClick = {
-                    viewModel.reiniciarConteo()
-                    objectsTapped = 0
-                    countedIndices = emptySet()
-                },
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                colors = ButtonDefaults.backgroundColor(
-                    defaultColor = Color(0xFFF57C00),
-                    pressedColor = Color(0xFFE65100),
-                ),
-            ) {
-                Text(
-                    "Contar de nuevo",
-                    style = MaterialTheme.typography.body1,
-                    color = Color.White,
-                    textAlign = Center,
-                )
-            }
-        }
     }
+}

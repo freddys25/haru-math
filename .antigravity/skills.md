@@ -50,13 +50,13 @@ Bajo ninguna circunstancia un agente debe solicitar o ejecutar:
 
 ## 4. Skills Disponibles
 
-| Skill | Ubicación | Uso |
+| Skill | Ubicación OpenCode (`mirror`) | Uso |
 | --- | --- | --- |
-| `repository-deep-analysis` | `.agent/skills/repository-deep-analysis/SKILL.md` | Auditoría e ingeniería inversa del repositorio |
-| `devops-infrastructure` | `.agent/skills/devops-infrastructure/SKILL.md` | Git/GitHub, Gradle, CI y releases Android |
-| `multiplatform-migration` | `.agent/skills/multiplatform-migration/SKILL.md` | Migración a KMP/CMP, source sets y `expect/actual` |
-| `web-platform` | `.agent/skills/web-platform/SKILL.md` | Target Wasm, APIs del navegador, PWA y rendimiento |
-| `api-gateway` | `.agent/skills/api-gateway/SKILL.md` | BFF Ktor, custodia de claves, cuotas y CORS |
+| `repository-deep-analysis` | `.opencode/skills/repository-deep-analysis/SKILL.md` (`.agent/...`) | Auditoría e ingeniería inversa del repositorio |
+| `devops-infrastructure` | `.opencode/skills/devops-infrastructure/SKILL.md` (`.agent/...`) | Git/GitHub, Gradle, CI y releases Android |
+| `multiplatform-migration` | `.opencode/skills/multiplatform-migration/SKILL.md` (`.agent/...`) | Migración a KMP/CMP, source sets y `expect/actual` |
+| `web-platform` | `.opencode/skills/web-platform/SKILL.md` (`.agent/...`) | Target Wasm, APIs del navegador, PWA y rendimiento |
+| `api-gateway` | `.opencode/skills/api-gateway/SKILL.md` (`.agent/...`) | BFF Ktor, custodia de claves, cuotas y CORS |
 
 ### 4.1 Mapa de skills por rol
 
@@ -137,14 +137,11 @@ Toda skill que emita una orden, ticket, directiva o recomendación accionable de
 ## 6. Comandos de Referencia
 
 ```bash
-# Verificación mínima obligatoria (etapa actual, módulo único)
-./gradlew :app:testDebugUnitTest :app:assembleDebug
+# Matriz actual verificada (F1 con :shared consumido por :app + :webApp + :server)
+./gradlew :shared:allTests :app:testDebugUnitTest :app:assembleDebug :webApp:compileKotlinWasmJs :server:test
 
-# Etapa multiplataforma (a partir de F1)
-./gradlew :shared:allTests
-./gradlew :androidApp:assembleDebug
-./gradlew :webApp:compileKotlinWasmJs
-./gradlew :server:test
+# Objetivo tras F3 (:app migrado a :androidApp)
+./gradlew :shared:allTests :androidApp:assembleDebug :webApp:compileKotlinWasmJs :server:test
 
 # Servir la web en desarrollo
 ./gradlew :webApp:wasmJsBrowserDevelopmentRun

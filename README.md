@@ -8,9 +8,18 @@ App Android nativa (Kotlin + Jetpack Compose) de matemáticas infantil. Sin Goog
 - Núcleo matemático local y determinista; Gemini solo genera pedagogía (nunca calcula).
 
 ## Estado actual
-Proyecto en fase F0 (línea base verificada). Compilación y pruebas unitarias en verde.
+Proyecto en fase F1 (línea base consolidada KMP). Módulo `:shared` como núcleo Multiplatform, `:app` consumidor, `:webApp` target Wasm y `:server` BFF Ktor. Compilación y pruebas unitarias en verde.
 
-## Módulos
+## Módulos Gradle
+
+| Módulo | Responsabilidad |
+| --- | --- |
+| `:shared` | Núcleo KMP: dominio (currículo, matemáticas, tutor, laboratorio, progreso), puertos `expect/actual`, `commonMain`/`androidMain`/`wasmJsMain`/`commonTest` |
+| `:app` | App Android nativa; consume `project(":shared")`; Activity, manifiesto, iconos, firma |
+| `:webApp` | Target Wasm/JS; entry point Compose Multiplatform, APIs del navegador, PWA |
+| `:server` | BFF Ktor: endpoints `/tutor`, `/tts`, `/health`; custodia de claves, cuotas, CORS, validación |
+
+## Dominio (en `:shared/commonMain`)
 
 | Paquete | Responsabilidad |
 | --- | --- |
@@ -18,18 +27,29 @@ Proyecto en fase F0 (línea base verificada). Compilación y pruebas unitarias e
 | `domain/math` | Generación de ejercicios, desglose y diagnóstico de errores |
 | `domain/tutor` | PromptBuilder, contratos de tutor/voz/avatar y modelos |
 | `domain/lab` | Narración local del laboratorio |
-| `state` | ViewModels, contenedor de dependencias, orquestador de voz |
-| `data` | Gemini, ElevenLabs, Vosk, Keystore/SharedPreferences, descubrimiento de assets del avatar |
-| `graphics` | Recognizer de trazos, pizarra, arte procedural, AvatarEngine |
-| `ui` | Onboarding, mapa, lección, laboratorio, barra superior, botón 3D, avatar y navegación |
+| `domain/progress` | Avance del menor (en memoria, por migrar a DataStore KMP / SQLDelight) |
+| `domain/security` | Hash de PIN con sal y SHA-256 portable |
+| `domain/ports` | Contratos `expect/actual`: `SecureStore`, `CryptoRandom`, `PinHasher`, `AssetLocator`, `TtsEngine`, `SpeechInput`, `AvatarHost`, `PlatformInfo` |
 
-## Compilación
+## Compilación y verificación
 
 ```bash
-./gradlew :app:assembleDebug :app:testDebugUnitTest
+# Matriz actual (F1 con :shared consumido por :app + :webApp + :server)
+./gradlew :shared:allTests :app:testDebugUnitTest :app:assembleDebug :webApp:compileKotlinWasmJs :server:test
 ```
 
-APK: `app/build/outputs/apk/debug/app-debug.apk`.
+APK debug: `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Arquitectura del Servidor BFF (Ktor) y Gestión de Ciclo de Vida del HttpClient
+
+El servidor backend (módulo `:server`) actúa como un BFF (Backend for Frontend) que custodia las claves de API sensibles (Gemini y ElevenLabs) y aplica control de tasas (Rate Limiting) y sanitización de prompts para prevenir inyecciones.
+
+### Patrón de Reutilización del HttpClient
+
+Para evitar el agotamiento de sockets y excepciones por cliente cerrado (`IllegalStateException`), Ktor `HttpClient` se instancia una única vez a nivel de aplicación como un singleton compartido (`sharedHttpClient` en `Routing.kt`) y persiste durante todo el ciclo de vida de la aplicación.
+
+- **Regla estricta:** Nunca invocar `.close()` en instancias de `HttpClient` dentro de manejadores de peticiones individuales o bloques `finally` de endpoints.
+- **Pruebas de regresión:** El módulo incluye pruebas en `TutorTtsRoutingTest.kt` que verifican peticiones consecutivas múltiples a los endpoints protegidos (`/tutor`, `/tts`) y de salud (`/health`) sin fallos por clientes cerrados.
 
 ## Configuración en la app
 
