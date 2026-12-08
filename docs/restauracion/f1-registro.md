@@ -22,14 +22,15 @@ La fase F1 extrajo el módulo `:shared` como núcleo Kotlin Multiplatform y elim
 - Dominio purificado: cero importaciones de `android.*`, `androidx.*`, `java.*`, `data/`, `ui/`, `graphics/` ni `state/` en `commonMain`.
 
 ### 2.2 Módulo `:app` (consumidor de `:shared`)
-- Eliminadas las copias duplicadas de `domain/` (17 archivos borrados, visibles en `git status` como `deleted`).
+- Eliminadas las copias duplicadas de `domain/` (14 archivos borrados del paquete `domain/` más `LessonViewModel.kt`, 15 archivos totales, visibles en `git diff 8ab09f8^1..8ab09f8` como eliminados).
 - `app/build.gradle.kts` actualizado para depender de `project(":shared")`.
 - `ExerciseViewModel`, `OnboardingViewModel` y demás ViewModels adaptados a los contratos de `shared`.
 - `ParentalSettingsStore.kt` y `GeminiTutorClient.kt` ajustados (sin romper contratos de dominio).
 
 ### 2.3 Módulo `:webApp` (target Wasm)
-- `webApp/build.gradle.kts` con plugin `kotlin("wasmJs")` y dependencia `project(":shared")`.
+- `webApp/build.gradle.kts` con plugin `kotlin("multiplatform")` y target `wasmJs { browser(); nodejs() }`; dependencia `project(":shared")`.
 - Entry point Wasm básico y cliente de red (`WebClient.kt`, `Network.kt`) usando `fetch` nativo como puente temporal hacia F2 (Ktor Client compartido).
+- En `shared/wasmJsMain`, solo `SecureStore` (WebCrypto + IndexedDB) tiene implementación real; `TtsEngine`, `SpeechInput` y `AssetLocator` son placeholders controlados hasta ADR-0002 / F2 / F4.
 
 ### 2.4 Módulo `:server` (BFF Ktor)
 - Endpoints `/tutor`, `/tts`, `/health` implementados.
@@ -37,13 +38,14 @@ La fase F1 extrajo el módulo `:shared` como núcleo Kotlin Multiplatform y elim
 - Pruebas `HealthEndpointTest` y `TutorTtsRoutingTest` en verde.
 
 ### 2.5 Gobernanza y setup OpenCode
-- `.opencode/`, `.agent/skills/`, `.antigravity/skills/` actualizados con 5 skills disponibles: `api-gateway`, `devops-infrastructure`, `multiplatform-migration`, `repository-deep-analysis`, `web-platform`.
+- Las 5 skills viven en `.opencode/skills/` y `.agent/skills/`; `.antigravity/skills/` guarda registros de cierre (`f0-cierre-conocimiento.md`, `f1-cierre-conocimiento.md`).
 - `AGENTS.md` actualizado con regla de informe de conocimiento obligatorio (sección 5) y roles `@software_architect` y `@systems_analyst` de solo lectura.
 - `.antigravity/multiplataforma.md` sección 10 actualizada reflejando estado parcial verificado de F1.
 
 ## 3. Verificación y enlaces
 
-- Certificación QA de F1: `docs/qa/f1-linea-base.md` (conteos reales de pruebas y build certificados en `T-F1-01`).
+- Certificación QA de F1: `docs/qa/f1-linea-base.md` (30 suites, 140 tests, 0 fallos, build certificado en `T-F1-01`).
+- Dictamen de seguridad de F1: `docs/qa/f1-seguridad.md` (APROBADO CON OBSERVACIONES, emitido en `T-F1-02`).
 - Etiqueta local de cierre: `f1-linea-base` (creada al finalizar `T-F1-04`; no se inventa hash ni commit futuro en este registro).
 - ADR de actualización de stack: `docs/decisions/0002-actualizacion-kmp-cmp-ktor.md` permanece en `Estado: propuesto` a la espera de ratificación del usuario antes de F2/F3.
 

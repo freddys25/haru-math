@@ -8,7 +8,7 @@ App Android nativa (Kotlin + Jetpack Compose) de matemáticas infantil. Sin Goog
 - Núcleo matemático local y determinista; Gemini solo genera pedagogía (nunca calcula).
 
 ## Estado actual
-Proyecto en fase F1 (línea base consolidada KMP). Módulo `:shared` como núcleo Multiplatform, `:app` consumidor, `:webApp` target Wasm y `:server` BFF Ktor. Compilación y pruebas unitarias en verde.
+Proyecto en fase F1 (línea base consolidada KMP). Módulo `:shared` como núcleo Multiplatform, `:app` consumidor, `:webApp` scaffold de red Wasm (`WebClient.kt`, `Network.kt` usando `fetch` nativo) y `:server` BFF Ktor. Compilación y pruebas unitarias en verde. La UI Compose Multiplatform completa y PWA pertenecen a F3/F4 tras la ratificación de ADR-0002.
 
 ## Módulos Gradle
 

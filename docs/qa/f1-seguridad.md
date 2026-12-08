@@ -18,10 +18,11 @@
 8. No se introdujeron permisos nuevos ni componentes exportados sin justificación.
 
 ## Observaciones y riesgos
-
-1. `DebugAvatarReceiver` sigue declarado `android:exported="true"` en el manifiesto principal; este riesgo debe ser abordado antes de un release público, pero no bloquea la línea base F1 en desarrollo.
-2. SHA-256 con sal (`PinHasher`) es rápido y un PIN de 4 dígitos es enumerable offline; la migración a PBKDF2/HMAC-SHA256 con iteraciones altas es una deuda conocida pendiente de la siguiente etapa de seguridad.
+1. `DebugAvatarReceiver` está declarado `android:exported="true"` en `app/src/debug/AndroidManifest.xml`; este riesgo debe ser abordado antes de un release público, pero no bloquea la línea base F1 en desarrollo.es de un release público, pero no bloquea la línea base F1 en desarrollo.
+2. SHA-256 con sal (`PinHasher`) es rápido y un PIN de 4 dígitos es enumerable offline; la migración a PBKDF2/HMAC-SHA256 con iteraciones altas es una deuda conocida pendiente para web y releases finales.
 3. No se registran claves ni datos sensibles en `Log`; la auditoría confirma ausencia de patrones de secretos.
+4. El almacenamiento de claves y valores utiliza `EncryptedSharedPreferences` en Android, mientras que en Web Wasm se emplean WebCrypto + IndexedDB con sesión efímera.
+5. Se mantiene `BuildConfig.DEFAULT_*` solo para builds locales; la configuración real en producción debe provenir de la entrada del usuario.
 
 ## Decisión
 
