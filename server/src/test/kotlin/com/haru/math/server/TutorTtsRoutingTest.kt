@@ -112,6 +112,6 @@ class TutorTtsRoutingTest {
         }
         assertEquals(HttpStatusCode.OK, ok.status)
         assertEquals("test-eleven-key", seenHeader)
-        assertEquals(4, ok.readBytes().size)
+        assertEquals(4, ok.bodyAsBytes().size)
     }
 }

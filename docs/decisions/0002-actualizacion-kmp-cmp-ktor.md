@@ -1,7 +1,7 @@
 # ADR-0002: Actualización a Kotlin 2.x, Compose Multiplatform y Ktor 3.x para F2 y F3
 
 - Fecha: 2026-12-07
-- Estado: propuesto
+- Estado: aprobado (2026-12-08, aprobación explícita del propietario del proyecto)
 - Decisores: propietario del proyecto, `@orquestador`, `@multiplatform_engineer`
 
 ## Contexto

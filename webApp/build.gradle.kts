@@ -1,5 +1,5 @@
 @OptIn(
-    org.jetbrains.kotlin.gradle.targets.js.dsl.ExperimentalWasmDsl::class
+    org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class
 )
 plugins {
     kotlin("multiplatform")

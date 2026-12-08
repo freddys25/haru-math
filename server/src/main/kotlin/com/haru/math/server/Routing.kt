@@ -228,7 +228,7 @@ fun Application.configureRouting(
                         call.respond(HttpStatusCode.BadGateway, mapOf("error" to "tts remoto no disponible"))
                         return@post
                     }
-                    val audioBytes = response.readBytes()
+                    val audioBytes = response.bodyAsBytes()
                     call.respondBytes(audioBytes, ContentType.Audio.MPEG)
                 } catch (_: Exception) {
                     call.respond(HttpStatusCode.BadGateway, mapOf("error" to "error en proxy tts"))

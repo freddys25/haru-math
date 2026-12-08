@@ -1,4 +1,4 @@
-@file:OptIn(org.jetbrains.kotlin.gradle.targets.js.dsl.ExperimentalWasmDsl::class)
+@file:OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
 
 plugins {
     kotlin("multiplatform")
@@ -26,13 +26,15 @@ kotlin {
             dependencies {
                 implementation(libs.kotlinx.serialization.json)
                 implementation(libs.kotlinx.coroutines.core)
+                implementation(libs.ktor.client.core)
+                implementation(libs.ktor.client.content.negotiation)
+                implementation(libs.ktor.serialization.kotlinx.json)
             }
         }
 
         val androidMain by getting {
             kotlin.srcDir("androidMain/kotlin")
             dependencies {
-                implementation(libs.ktor.client.core)
                 implementation(libs.ktor.client.android)
             }
         }
@@ -41,6 +43,7 @@ kotlin {
             kotlin.srcDir("wasmJsMain/kotlin")
             dependencies {
                 implementation(libs.kotlinx.coroutines.core)
+                implementation(libs.ktor.client.js)
             }
         }
 
