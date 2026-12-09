@@ -36,6 +36,7 @@ kotlin {
             kotlin.srcDir("androidMain/kotlin")
             dependencies {
                 implementation(libs.ktor.client.android)
+                implementation(libs.androidx.security.crypto)
             }
         }
 
@@ -52,6 +53,7 @@ kotlin {
             dependencies {
                 implementation(kotlin("test"))
                 implementation(libs.kotlinx.coroutines.test)
+                implementation(libs.ktor.client.mock)
             }
         }
 

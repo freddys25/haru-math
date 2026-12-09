@@ -1,13 +1,29 @@
 package com.haru.math.domain.ports
 
+import io.ktor.client.HttpClient
+import io.ktor.client.call.body
+import io.ktor.client.engine.js.Js
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.request.get
+import io.ktor.http.isSuccess
+
 /**
  * Implementacion wasmJs de AssetLocator.
  *
- * Ktor Client 2.3.12 no publica artefactos para wasmJs (el soporte llego en la
- * linea 3.x, que exige Kotlin 2.x). La carga remota queda pendiente de ADR-0002;
- * devolver Error explicito evita simular exito.
+ * Usa un HttpClient(Js) compartido con timeouts explicitos. El cliente se crea
+ * de forma perezosa y no se cierra para permitir llamadas posteriores.
  */
 actual object AssetLocator {
+
+    private val client by lazy {
+        HttpClient(Js) {
+            install(HttpTimeout) {
+                connectTimeoutMillis = 10_000
+                requestTimeoutMillis = 20_000
+                socketTimeoutMillis = 20_000
+            }
+        }
+    }
 
     actual fun loadLocal(path: String): ByteArray {
         // Los assets empotrados se resuelven con fetch en F4.
@@ -15,6 +31,15 @@ actual object AssetLocator {
     }
 
     actual suspend fun loadRemote(url: String): IOResult<ByteArray> {
-        return IOResult.Error("Carga remota no disponible aun en wasmJs: $url")
+        return try {
+            val response = client.get(url)
+            if (!response.status.isSuccess()) {
+                IOResult.Error("HTTP ${response.status.value} al descargar: $url")
+            } else {
+                IOResult.Success(response.body<ByteArray>())
+            }
+        } catch (error: Throwable) {
+            IOResult.Error(error.message ?: "Error desconocido al descargar: $url")
+        }
     }
 }

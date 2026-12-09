@@ -1,5 +1,6 @@
 package com.haru.math.domain.ports
 
+import android.content.Context
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.engine.android.Android
@@ -12,9 +13,13 @@ import kotlinx.coroutines.withContext
 /**
  * Implementacion Android de AssetLocator.
  *
- * Descarga remota en Dispatchers.IO mediante Ktor Client con timeouts explicitos.
+ * loadLocal lee assets del APK tras init(context). loadRemote usa Ktor Client
+ * con timeouts explicitos. No registra contenido sensible en logs.
  */
 actual object AssetLocator {
+
+    @Volatile
+    private var appContext: Context? = null
 
     private val client by lazy {
         HttpClient(Android) {
@@ -26,9 +31,15 @@ actual object AssetLocator {
         }
     }
 
+    fun init(context: Context) {
+        appContext = context.applicationContext
+    }
+
     actual fun loadLocal(path: String): ByteArray {
-        // Pendiente F2: resolver con Context.assets.open(path).
-        return ByteArray(0)
+        val context = appContext ?: return ByteArray(0)
+        return runCatching {
+            context.assets.open(path).use { input -> input.readBytes() }
+        }.getOrElse { ByteArray(0) }
     }
 
     actual suspend fun loadRemote(url: String): IOResult<ByteArray> = withContext(Dispatchers.IO) {
