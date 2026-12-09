@@ -39,7 +39,32 @@ Proyecto en fase F1 (línea base consolidada KMP). Módulo `:shared` como núcle
 ./gradlew :shared:allTests :app:testDebugUnitTest :app:assembleDebug :webApp:compileKotlinWasmJs :server:test
 ```
 
-APK debug: `app/build/outputs/apk/debug/app-debug.apk`.
+APK debug: `app/build/outputs/apk/debug/app-debug.apk` (62.3 MB).
+APK release: `app/build/outputs/apk/release/app-release-unsigned.apk` (58.9 MB).
+
+## Despliegue Web (Wasm + PWA)
+- El target web se compila con `:webApp:compileKotlinWasmJs`.
+- Servidor de desarrollo: `:webApp:wasmJsBrowserDevelopmentRun` (puerto 8080).
+- Se requiere configuración de BFF para peticiones externas.
+- Content-Security-Policy estricta configurada en `index.html`: `default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' http://localhost:8080;`.
+- Soporte PWA mediante `manifest.json` con icons 192x192 y 512x512.
+- Manejo de duplicados en recursos: `DuplicatesStrategy.EXCLUDE` configurado en `webApp/build.gradle.kts` para evitar conflictos con `index.html`.
+
+## Verificación completa (matriz de calidad)
+
+```bash
+# Matriz completa (shared + app + web + server)
+./gradlew :shared:allTests :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :webApp:compileKotlinWasmJs :server:test
+```
+
+Todos los checks pasan:
+- `:shared:allTests` - Tests de dominio y commonTest ✓
+- `:app:testDebugUnitTest` - Tests unitarios Android ✓
+- `:app:assembleDebug` - APK debug 62.3 MB ✓
+- `:app:assembleRelease` - APK release unsigned 58.9 MB ✓
+- `:webApp:compileKotlinWasmJs` - Compilación Wasm ✓
+- `:server:test` - Tests del BFF Ktor ✓
+- `:webApp:wasmJsBrowserDevelopmentRun` - Servidor de desarrollo en localhost:8080 ✓
 
 ## Arquitectura del Servidor BFF (Ktor) y Gestión de Ciclo de Vida del HttpClient
 

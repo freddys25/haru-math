@@ -11,9 +11,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-enum class AvatarEmotion { NEUTRAL, HAPPY, THINKING, EXPLAINING, SURPRISED }
-
-enum class EnergeticGesture { POINT_BOARD, CELEBRATE, WAVE }
+// AvatarEmotion y EnergeticGesture están definidos en :shared/commonMain
+// Este archivo mantiene la implementación del controlador 2.5D que consume esas enums.
 
 /** Resorte amortiguado 1D (Hooke). */
 class Spring1D(
@@ -46,7 +45,7 @@ class Spring1D(
 @Stable
 class AIAvatarController {
 
-    private val _emotion = mutableStateOf(AvatarEmotion.NEUTRAL)
+    private val _emotion = mutableStateOf(AvatarEmotion.ANIMANDO)
     val emotion: AvatarEmotion get() = _emotion.value
 
     // --- Salidas animadas (renderer) ---
@@ -149,34 +148,27 @@ class AIAvatarController {
         targetLeftHand = 0f; targetRightHand = 0f
         targetLeftThigh = 0f; targetLeftBoot = 0f; targetRightThigh = 0f; targetRightBoot = 0f
         when (newEmotion) {
-            AvatarEmotion.NEUTRAL -> Unit
-            AvatarEmotion.HAPPY -> {
+            AvatarEmotion.ANIMANDO -> Unit
+            AvatarEmotion.CELEBRANDO -> {
                 targetHeadAngleZ = 5.5f; targetTorsoAngle = 1.5f
                 targetBrowY = -4f; targetBrowAngle = -4f
                 targetCejaIzqY = -3f; targetCejaDerY = -3f; targetCejaIzqAngle = -3f; targetCejaDerAngle = 3f
                 targetLeftShoulder = -8f; targetLeftElbow = -15f
                 targetRightShoulder = 8f; targetRightElbow = 15f
             }
-            AvatarEmotion.THINKING -> {
+            AvatarEmotion.PENSANDO -> {
                 targetHeadAngleZ = -7.5f; targetTorsoAngle = -2f
                 targetBrowY = -2f; targetBrowAngle = 6f
                 targetCejaIzqAngle = 5f; targetCejaDerAngle = -2f; targetCejaIzqY = -1f; targetCejaDerY = -3f
                 targetPupilOffset = Offset(-0.55f, -0.45f)
                 targetRightShoulder = 22f; targetRightElbow = 45f; targetRightHand = 10f
             }
-            AvatarEmotion.EXPLAINING -> {
+            AvatarEmotion.EXPLICANDO -> {
                 targetHeadAngleZ = 3f; targetTorsoAngle = 1f
                 targetBrowY = -3f; targetBrowAngle = -2f
                 targetCejaIzqY = -2f; targetCejaDerY = -2f
                 targetLeftShoulder = -18f; targetLeftElbow = -28f; targetLeftHand = -8f
                 targetRightShoulder = 4f; targetRightElbow = 8f
-            }
-            AvatarEmotion.SURPRISED -> {
-                targetHeadAngleZ = 0f; targetTorsoAngle = -1.5f; targetHipAngle = -1f
-                targetBrowY = -8f; targetBrowAngle = -6f
-                targetCejaIzqY = -7f; targetCejaDerY = -7f; targetCejaIzqAngle = -5f; targetCejaDerAngle = 5f
-                targetLeftShoulder = -10f; targetLeftElbow = -12f
-                targetRightShoulder = 10f; targetRightElbow = 12f
             }
         }
     }
@@ -210,27 +202,27 @@ class AIAvatarController {
     fun triggerEnergeticGesture(gesture: EnergeticGesture) {
         activeGesture = gesture
         gestureTimer = when (gesture) {
-            EnergeticGesture.POINT_BOARD -> 0.9f
-            EnergeticGesture.CELEBRATE -> 1.2f
-            EnergeticGesture.WAVE -> 1.1f
+            EnergeticGesture.SENIALAR -> 0.9f
+            EnergeticGesture.SALUDO -> 1.1f
+            EnergeticGesture.CONFUSION -> 1.2f
         }
         when (gesture) {
-            EnergeticGesture.POINT_BOARD -> {
+            EnergeticGesture.SENIALAR -> {
                 targetLeftShoulder = -42f; targetLeftElbow = -55f; targetLeftHand = -10f
                 targetRightShoulder = 6f; targetRightElbow = 10f
                 targetHeadAngleZ = 4f; targetTorsoAngle = 2f
                 targetPupilOffset = Offset(-0.7f, 0.1f)
             }
-            EnergeticGesture.CELEBRATE -> {
+            EnergeticGesture.SALUDO -> {
+                targetRightShoulder = 50f; targetRightElbow = 30f; targetRightHand = 20f
+                targetLeftShoulder = -4f; targetLeftElbow = -6f
+                targetHeadAngleZ = 6f
+            }
+            EnergeticGesture.CONFUSION -> {
                 targetLeftShoulder = -55f; targetLeftElbow = -35f; targetLeftHand = -15f
                 targetRightShoulder = 55f; targetRightElbow = 35f; targetRightHand = 15f
                 targetHeadAngleZ = -2f; targetTorsoAngle = -2f; targetHipAngle = 1f
                 targetCejaIzqY = -5f; targetCejaDerY = -5f
-            }
-            EnergeticGesture.WAVE -> {
-                targetRightShoulder = 50f; targetRightElbow = 30f; targetRightHand = 20f
-                targetLeftShoulder = -4f; targetLeftElbow = -6f
-                targetHeadAngleZ = 6f
             }
         }
     }

@@ -35,9 +35,9 @@ class AIAvatarControllerTest {
 
     @Test
     fun `cambio de emocion articula cabeza, cejas y brazos hacia la pose objetivo`() {
-        controller.setEmotion(AvatarEmotion.THINKING)
+        controller.setEmotion(AvatarEmotion.PENSANDO)
         stepFrames(60)
-        assertTrue("La cabeza debe inclinarse en THINKING", controller.headAngleZ < -4f)
+        assertTrue("La cabeza debe inclinarse en PENSANDO", controller.headAngleZ < -4f)
         assertTrue("El brazo derecho debe levantarse", controller.rightShoulderAngle > 15f)
         assertTrue("El codo derecho debe flexionarse", controller.rightElbowAngle > 30f)
     }
@@ -45,7 +45,7 @@ class AIAvatarControllerTest {
     @Test
     fun `fisica de resorte genera inercia retardada en cabello y falda`() {
         controller.lookAt(normalizedX = 1.0f, normalizedY = 0.0f)
-        controller.setEmotion(AvatarEmotion.HAPPY)
+        controller.setEmotion(AvatarEmotion.CELEBRANDO)
         stepFrames(3)
         val hairEarly = controller.hairSwayAngle
         stepFrames(40)

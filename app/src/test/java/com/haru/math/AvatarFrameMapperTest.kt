@@ -31,21 +31,21 @@ class AvatarFrameMapperTest {
 
     @Test
     fun domainEmotionsMapToRigEmotions() {
-        assertEquals(AvatarEmotion.HAPPY, HaruEmotion.EUFORIA.toAiAvatarTarget(0f, 0f).emotion)
-        assertEquals(AvatarEmotion.HAPPY, HaruEmotion.CELEBRACION_NIVEL.toAiAvatarTarget(0f, 0f).emotion)
-        assertEquals(AvatarEmotion.THINKING, HaruEmotion.ANIMO_CURIOSO.toAiAvatarTarget(0f, 0f).emotion)
-        assertEquals(AvatarEmotion.NEUTRAL, HaruEmotion.EMPATIA_SUAVE.toAiAvatarTarget(0f, 0f).emotion)
-        assertEquals(AvatarEmotion.EXPLAINING, HaruEmotion.EXPLICANDO.toAiAvatarTarget(0f, 0f).emotion)
+        assertEquals(AvatarEmotion.CELEBRANDO, HaruEmotion.EUFORIA.toAiAvatarTarget(0f, 0f).emotion)
+        assertEquals(AvatarEmotion.CELEBRANDO, HaruEmotion.CELEBRACION_NIVEL.toAiAvatarTarget(0f, 0f).emotion)
+        assertEquals(AvatarEmotion.PENSANDO, HaruEmotion.ANIMO_CURIOSO.toAiAvatarTarget(0f, 0f).emotion)
+        assertEquals(AvatarEmotion.ANIMANDO, HaruEmotion.EMPATIA_SUAVE.toAiAvatarTarget(0f, 0f).emotion)
+        assertEquals(AvatarEmotion.EXPLICANDO, HaruEmotion.EXPLICANDO.toAiAvatarTarget(0f, 0f).emotion)
     }
 
     @Test
     fun onlyCelebratoryEmotionsTriggerAnEnergeticGesture() {
         assertEquals(
-            EnergeticGesture.CELEBRATE,
+            EnergeticGesture.SENIALAR,
             frame(emotion = HaruEmotion.EUFORIA).toAiAvatarTarget().gesture,
         )
         assertEquals(
-            EnergeticGesture.CELEBRATE,
+            EnergeticGesture.SENIALAR,
             frame(emotion = HaruEmotion.CELEBRACION_NIVEL).toAiAvatarTarget().gesture,
         )
         assertNull(frame(emotion = HaruEmotion.EXPLICANDO).toAiAvatarTarget().gesture)

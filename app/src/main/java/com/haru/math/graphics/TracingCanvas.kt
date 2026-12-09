@@ -26,12 +26,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import com.haru.math.ui.qaTag
-
-data class InkSubmission(
-    val single: List<List<InkPoint>> = emptyList(),
-    val numerator: List<List<InkPoint>> = emptyList(),
-    val denominator: List<List<InkPoint>> = emptyList(),
-)
+import com.haru.math.graphics.InkSubmission
 
 /**
  * Pizarra táctil con tres niveles de andamiaje. Si la respuesta esperada es una

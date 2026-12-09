@@ -21,6 +21,7 @@ kotlin {
 
     sourceSets {
         val wasmJsMain by getting {
+            resources.srcDirs("src/wasmJsMain/resources")
             dependencies {
                 implementation(project(":shared"))
                 implementation(libs.kotlinx.serialization.json)
@@ -31,5 +32,9 @@ kotlin {
                 implementation(compose.material3)
             }
         }
+    }
+    
+    tasks.withType<org.gradle.api.tasks.Copy>().configureEach {
+        duplicatesStrategy = DuplicatesStrategy.EXCLUDE
     }
 }

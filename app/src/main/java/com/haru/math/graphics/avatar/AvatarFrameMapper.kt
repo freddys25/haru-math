@@ -46,11 +46,11 @@ fun HaruEmotion.toAiAvatarTarget(
     val amplitude = (pcmMouth ?: syntheticAmplitude ?: 0f).coerceIn(0f, 1f)
 
     val (emotion, gesture) = when (this) {
-        HaruEmotion.EUFORIA -> AvatarEmotion.HAPPY to EnergeticGesture.CELEBRATE
-        HaruEmotion.CELEBRACION_NIVEL -> AvatarEmotion.HAPPY to EnergeticGesture.CELEBRATE
-        HaruEmotion.ANIMO_CURIOSO -> AvatarEmotion.THINKING to null
-        HaruEmotion.EMPATIA_SUAVE -> AvatarEmotion.NEUTRAL to null
-        HaruEmotion.EXPLICANDO -> AvatarEmotion.EXPLAINING to null
+        HaruEmotion.EUFORIA -> AvatarEmotion.CELEBRANDO to EnergeticGesture.SENIALAR
+        HaruEmotion.CELEBRACION_NIVEL -> AvatarEmotion.CELEBRANDO to EnergeticGesture.SENIALAR
+        HaruEmotion.ANIMO_CURIOSO -> AvatarEmotion.PENSANDO to null
+        HaruEmotion.EMPATIA_SUAVE -> AvatarEmotion.ANIMANDO to null
+        HaruEmotion.EXPLICANDO -> AvatarEmotion.EXPLICANDO to null
     }
 
     return AiAvatarTarget(
