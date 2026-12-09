@@ -114,7 +114,10 @@ class BffTutorClient(
             IOResult.Error("HTTP ${response.status.value} en /tutor")
         } else {
             val dto = response.body<TutorReplyDto>()
-            val socratic = dto.toSocratic()
+            // El filtro anti-spoilers se aplica antes de que la respuesta salga
+            // del cliente hacia VoiceConversationController o la UI. `guardSocratic`
+            // vuelve a filtrar (idempotente) y anade el andamiaje por intentos.
+            val socratic = dto.toSocratic()?.let { TutorReplyGuard.sanitize(it, context) }
             val reply = when {
                 socratic != null -> TutorReplyGuard.guardSocratic(socratic, context).toTutorReply()
                 !dto.text.isNullOrBlank() -> {

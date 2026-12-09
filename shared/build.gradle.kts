@@ -1,11 +1,15 @@
 @file:OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
 
+import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
+import org.gradle.testing.jacoco.tasks.JacocoReport
+
 plugins {
     kotlin("multiplatform")
     id("com.android.library")
     kotlin("plugin.serialization")
     id("org.jetbrains.compose")
     id("org.jetbrains.kotlin.plugin.compose")
+    jacoco
 }
 
 kotlin {
@@ -94,4 +98,43 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+}
+
+jacoco {
+    toolVersion = "0.8.12"
+}
+
+tasks.withType<Test>().configureEach {
+    extensions.configure<JacocoTaskExtension> {
+        isIncludeNoLocationClasses = true
+        excludes = listOf("jdk.internal.*")
+    }
+}
+
+/**
+ * Cobertura de las pruebas unitarias Android de :shared. Se centra en el filtro
+ * anti-spoilers de Ola 2; el reporte completo se obtiene ampliando `include`.
+ */
+tasks.register<JacocoReport>("jacocoSharedUnitTestReport") {
+    group = "verification"
+    description = "Reporte de cobertura de TutorReplyGuard y TutorVoiceRules."
+    dependsOn("testDebugUnitTest")
+    reports {
+        xml.required.set(true)
+        html.required.set(true)
+    }
+    classDirectories.setFrom(
+        fileTree(layout.buildDirectory.dir("tmp/kotlin-classes/debug")) {
+            include(
+                "com/haru/math/domain/tutor/TutorReplyGuard*.class",
+                "com/haru/math/domain/tutor/TutorVoiceRules*.class",
+            )
+        },
+    )
+    sourceDirectories.setFrom(files("commonMain/kotlin"))
+    executionData.setFrom(
+        fileTree(layout.buildDirectory) {
+            include("jacoco/testDebugUnitTest.exec")
+        },
+    )
 }
