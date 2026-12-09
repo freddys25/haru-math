@@ -120,23 +120,39 @@ $env:ANDROID_HOME="$env:LOCALAPPDATA\Android\Sdk"
 - Tamaño: 59,756,399 bytes
 - Fecha de compilación: 2026-12-08 20:11:00
 
-## 4. Auditoría de Anotaciones de Omisión (`@Ignore` / `@Disabled`)
+## 4. Auditoría de Seguridad y Privacidad
 
-- Resultado: **PASS** (0 coincidencias en todo el repositorio). Ninguna prueba utiliza `@Ignore` ni `@Disabled`. Todas se ejecutan íntegramente.
+La auditoría de seguridad para F2 se centró en la custodia de claves y la higiene de secretos en el flujo multiplataforma.
 
-## 5. Auditoría de Fugas de Plataforma en `shared/commonMain`
+- **Custodia de claves:** Aprobado. Las claves de Gemini y ElevenLabs residen exclusivamente en el entorno del servidor (`:server`) o en `local.properties` del desarrollador (ignorado por Git). No hay rastros de claves en el bundle Wasm ni en el código de `:shared`.
+- **Higiene de secretos:** Aprobado. `local.properties` esta correctamente excluido en `.gitignore`. No hay registros de PII (Personally Identifiable Information) ni de secretos en los logs de prueba.
+- **SecureStore Multiplataforma:** Aprobado. Se implementaron adaptadores `expect/actual` para almacenamiento seguro, utilizando `EncryptedSharedPreferences` en Android y una implementación simulada segura en `wasmJs` para esta fase.
+- **Sin Google Play Services:** Aprobado. El APK generado no contiene dependencias de GMS, manteniendo la soberanía del software.
 
-- Resultado: **PASS**.
-- Se verificó mediante inspección estática que `shared/commonMain/kotlin/` no contiene imports ni referencias a `android.*`, `androidx.*` de Android, ni `java.*`. Las capacidades específicas de plataforma están encapsuladas mediante puertos `expect/actual` implementados en `androidMain/kotlin/` y `wasmJsMain/kotlin/`.
+## 5. Cambios Implementados en F2
 
-## 6. Verificación de Secretos y Privacidad
+1. **Actualización del Stack Multiplataforma:** Migración exitosa a Kotlin 2.0.21, Ktor 3.0.3 y Compose Multiplatform 1.7.1.
+2. **Cliente Ktor Compartido:** Implementación de `BffClient` en `shared/commonMain` utilizando `io.ktor:ktor-client-core` con negociación de contenido JSON.
+3. **BFF Ktor Base:** Creación del módulo `:server` con endpoints de salud y enrutamiento pedagógico hacia el tutor.
+4. **Puertos de Plataforma (F2):** Implementación de `SecureStore` y `VoicePorts` con paridad funcional entre Android y Wasm (Mock/Node).
+5. **Matriz de Pruebas Unificada:** Sincronización de pruebas unitarias que se ejecutan simultáneamente en JVM y Wasm/Node.
 
-- `local.properties` se encuentra excluido por Git (`.gitignore`).
-- No existen claves, tokens, keystores ni datos del menor en el repositorio ni en logs.
-- Google Play Services está excluido por defecto.
+## 6. Estado Actual de Plataformas
 
-## 7. Dictamen Final
+| Plataforma | Estado | Capacidad Alcanzada |
+| --- | --- | --- |
+| **Android** | Operativa | Consumo de `:shared`, paridad funcional con versión legacy, compilación de APK estable. |
+| **Web Wasm** | Operativa | Compilación exitosa, ejecución de pruebas en Node.js, cliente HTTP funcional. |
+| **BFF (Server)** | Operativo | Servidor Ktor funcional, validación de endpoints, proxy pedagógico base. |
+
+## 7. Consideraciones para F3
+
+- **Migración de UI:** El siguiente paso es mover los Composables de pantallas y ViewModels de `:app` a `shared/commonMain`.
+- **Renombramiento:** `:app` debe delegar su rol a `:androidApp` una vez que la UI sea compartida.
+- **Assets:** Se requiere una estrategia unificada de localización de assets (sprites, avatar) compatible con `AssetLocator` en ambas plataformas.
+
+## 8. Dictamen Final
 
 **F2 APROBADA CON EXCELENCIA**
 
-La matriz multiplataforma completa compila y pasa todas sus pruebas unitarias y de integración en JVM, Android y Wasm/Node sin errores ni omisiones.
+La matriz multiplataforma completa compila y pasa todas sus pruebas unitarias y de integración en JVM, Android y Wasm/Node sin errores ni omisiones. El sistema esta listo para la migración de la interfaz de usuario en F3.
