@@ -2,13 +2,14 @@
 
 App Android nativa (Kotlin + Jetpack Compose) de matemáticas infantil. Sin Google Play Services.
 
-- `minSdk 26`, `targetSdk 34`, Kotlin 1.9.24, AGP 8.5.2, Compose 1.6.8.
+- `minSdk 26`, `targetSdk 34`, Kotlin 2.0.21, AGP 8.5.2, AndroidX Compose 1.6.8,
+  Compose Multiplatform 1.7.1 para `:shared` y `:webApp`.
 - La pizarra es 100 % procedural en Canvas. El avatar usa las piezas reales de Haru
   (rig PNG 2.5D) y mantiene un motor procedural propio a 60 FPS como fallback.
 - Núcleo matemático local y determinista; Gemini solo genera pedagogía (nunca calcula).
 
 ## Estado actual
-Proyecto en fase F1 (línea base consolidada KMP). Módulo `:shared` como núcleo Multiplatform, `:app` consumidor, `:webApp` scaffold de red Wasm (`WebClient.kt`, `Network.kt` usando `fetch` nativo) y `:server` BFF Ktor. Compilación y pruebas unitarias en verde. La UI Compose Multiplatform completa y PWA pertenecen a F3/F4 tras la ratificación de ADR-0002.
+Proyecto en fase F1 (línea base consolidada KMP). Módulo `:shared` como núcleo Multiplatform, `:app` consumidor, `:webApp` con primer corte visual Compose Multiplatform (pantalla raiz que consume `MapViewModel` y se monta con `ComposeViewport`) y `:server` BFF Ktor. Compilación, pruebas unitarias y render en navegador en verde. La UI completa y la PWA pertenecen a F3/F4 tras la ratificación de ADR-0002.
 
 ## Módulos Gradle
 

@@ -4,6 +4,8 @@ plugins {
     kotlin("multiplatform")
     id("com.android.library")
     kotlin("plugin.serialization")
+    id("org.jetbrains.compose")
+    id("org.jetbrains.kotlin.plugin.compose")
 }
 
 kotlin {
@@ -16,7 +18,16 @@ kotlin {
     }
 
     wasmJs {
-        nodejs()
+        // Al incorporar Compose Multiplatform a commonMain, el ejecutable de pruebas
+        // enlaza el runtime Skiko (Wasm), que no puede cargarse en Node. El target
+        // wasm se prueba en navegador con ChromeHeadless, como exige CMP.
+        browser {
+            testTask {
+                useKarma {
+                    useChromeHeadless()
+                }
+            }
+        }
     }
 
     sourceSets {
@@ -29,6 +40,11 @@ kotlin {
                 implementation(libs.ktor.client.core)
                 implementation(libs.ktor.client.content.negotiation)
                 implementation(libs.ktor.serialization.kotlinx.json)
+                // Compose Multiplatform: UI compartida entre Android y Web/Wasm.
+                implementation(compose.runtime)
+                implementation(compose.foundation)
+                implementation(compose.ui)
+                implementation(compose.material3)
             }
         }
 
