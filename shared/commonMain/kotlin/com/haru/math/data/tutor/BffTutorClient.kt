@@ -4,10 +4,15 @@ import com.haru.math.data.DEFAULT_BFF_BASE_URL
 import com.haru.math.data.sharedBffHttpClient
 import com.haru.math.domain.ports.IOResult
 import com.haru.math.domain.tutor.HaruEmotion
+import com.haru.math.domain.tutor.TutorAvatarEmotion
 import com.haru.math.domain.tutor.TutorClient
 import com.haru.math.domain.tutor.TutorContext
 import com.haru.math.domain.tutor.TutorReply
 import com.haru.math.domain.tutor.TutorReplyGuard
+import com.haru.math.domain.tutor.TutorResponseSocratic
+import com.haru.math.domain.tutor.TutorUiAction
+import com.haru.math.domain.tutor.TutorVoiceRules
+import com.haru.math.domain.tutor.toTutorReply
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.post
@@ -15,6 +20,7 @@ import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -32,14 +38,38 @@ internal data class TutorRequestDto(
     val intento: Int,
     val diagnostico: String,
     val pregunta: String,
+    val intentos_fallidos: Int,
+    val respuesta_aceptada: Boolean,
 )
 
-/** Respuesta normalizada del BFF: `{emotion, text}`. */
+/**
+ * Respuesta del BFF. Acepta el contrato socratico y, durante la transicion, el
+ * formato heredado `{emotion, text}` para que un servidor antiguo no rompa la app.
+ */
 @Serializable
 internal data class TutorReplyDto(
-    val emotion: String = "explicando",
-    val text: String = "",
-)
+    val emotion: String? = null,
+    val text: String? = null,
+    @SerialName("emocion_avatar")
+    val emocionAvatar: String? = null,
+    @SerialName("texto_voz")
+    val textoVoz: String? = null,
+    @SerialName("accion_ui")
+    val accionUi: String? = null,
+    @SerialName("nivel_pista")
+    val nivelPista: Int? = null,
+) {
+    /** Devuelve el contrato socratico si el cuerpo lo trae; null si es heredado. */
+    fun toSocratic(): TutorResponseSocratic? {
+        val voz = textoVoz?.takeIf { it.isNotBlank() } ?: return null
+        return TutorResponseSocratic(
+            emocionAvatar = TutorAvatarEmotion.fromWire(emocionAvatar),
+            textoVoz = voz,
+            accionUi = TutorUiAction.fromWire(accionUi),
+            nivelPista = (nivelPista ?: 0).coerceIn(0, 3),
+        )
+    }
+}
 
 /**
  * Adaptador de [TutorClient] contra el BFF Ktor. El cliente HTTP es compartido
@@ -84,11 +114,24 @@ class BffTutorClient(
             IOResult.Error("HTTP ${response.status.value} en /tutor")
         } else {
             val dto = response.body<TutorReplyDto>()
-            val text = dto.text.trim()
-            if (text.isEmpty()) {
+            val socratic = dto.toSocratic()
+            val reply = when {
+                socratic != null -> TutorReplyGuard.guardSocratic(socratic, context).toTutorReply()
+                !dto.text.isNullOrBlank() -> {
+                    // La rama heredada tambien pasa por las reglas de voz para
+                    // que un servidor antiguo no envie emojis o parrafos al TTS.
+                    val clean = TutorVoiceRules.sanitize(dto.text)
+                    if (clean.isBlank()) {
+                        null
+                    } else {
+                        TutorReply(HaruEmotion.fromTag(dto.emotion ?: "explicando"), clean)
+                    }
+                }
+                else -> null
+            }
+            if (reply == null) {
                 IOResult.Error("respuesta vacia del tutor")
             } else {
-                val reply = TutorReply(HaruEmotion.fromTag(dto.emotion), text)
                 IOResult.Success(TutorReplyGuard.guard(reply, context))
             }
         }
@@ -111,11 +154,13 @@ class BffTutorClient(
 internal fun TutorContext.toBffRequest(): TutorRequestDto = TutorRequestDto(
     nivel = bffLevelNumber(),
     operacion = operacion.trim().take(MAX_OPERATION_LENGTH),
-    // TutorContext no modela el numero de intento; el BFF lo acepta opcional y
-    // lo interpreta como primer intento, suficiente para la pedagogia remota.
-    intento = DEFAULT_ATTEMPT,
+    // El BFF recibe el numero de intento actual y las equivocaciones acumuladas
+    // para derivar el andamiaje socratico (nivel_pista).
+    intento = (intentos_fallidos.coerceIn(0, MAX_FAILED_ATTEMPTS) + 1),
     diagnostico = diagnostico_error.trim().take(MAX_DIAGNOSIS_LENGTH),
     pregunta = pregunta_o_duda_del_nino.trim().take(MAX_QUESTION_LENGTH),
+    intentos_fallidos = intentos_fallidos.coerceIn(0, MAX_FAILED_ATTEMPTS),
+    respuesta_aceptada = respuesta_aceptada,
 )
 
 /** Numero global de nivel (1..50) a partir de `unidad` y `nivel` ("1.3"). */
@@ -132,7 +177,7 @@ internal fun TutorContext.bffLevelNumber(): Int {
 private const val UNITS = 5
 private const val NODES_PER_UNIT = 10
 private const val MAX_LEVEL_NUMBER = UNITS * NODES_PER_UNIT
-private const val DEFAULT_ATTEMPT = 1
+private const val MAX_FAILED_ATTEMPTS = 99
 private const val MAX_OPERATION_LENGTH = 80
 private const val MAX_DIAGNOSIS_LENGTH = 120
 private const val MAX_QUESTION_LENGTH = 500

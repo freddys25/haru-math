@@ -18,7 +18,7 @@ Proyecto en fase F1 (línea base consolidada KMP). Módulo `:shared` como núcle
 | `:shared` | Núcleo KMP: dominio (currículo, matemáticas, tutor, laboratorio, progreso), puertos `expect/actual`, `commonMain`/`androidMain`/`wasmJsMain`/`commonTest` |
 | `:app` | App Android nativa; consume `project(":shared")`; Activity, manifiesto, iconos, firma |
 | `:webApp` | Target Wasm/JS; entry point Compose Multiplatform, APIs del navegador, PWA |
-| `:server` | BFF Ktor: endpoints `/tutor`, `/tts`, `/health`; custodia de claves, cuotas, CORS, validación |
+| `:server` | BFF Ktor: endpoints `/tutor`, `/tts`, `/health`; custodia de claves, cuotas, CORS, validación. `POST /tutor` responde el contrato socrático `{emocion_avatar, texto_voz, accion_ui, nivel_pista}` |
 
 ## Dominio (en `:shared/commonMain`)
 

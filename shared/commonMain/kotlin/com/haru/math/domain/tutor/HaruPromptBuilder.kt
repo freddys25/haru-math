@@ -4,20 +4,29 @@ import com.haru.math.domain.math.Exercise
 import com.haru.math.domain.math.NumberWords
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 
 /**
  * Construye el system instruction de Haru. Toda la aritmética ya fue resuelta por
  * MathEvaluationEngine; aquí solo se empaqueta el estado para la generación pedagógica.
+ *
+ * El contrato remoto es JSON estricto ([TutorResponseSocratic]). `encodeDefaults`
+ * mantiene visibles campos como `intentos_fallidos` aunque valgan cero.
  */
 class HaruPromptBuilder(
-    private val json: Json = Json { ignoreUnknownKeys = true },
+    private val json: Json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    },
 ) {
 
     /**
-     * Construye el system instruction remoto. El estado serializado excluye la
-     * solución: `resultado_correcto_interno` es transitorio en [TutorContext].
-     * Además se sanea `pista_local` para que ninguna pista del currículo pueda
-     * transportar la respuesta al proveedor. No muta [context].
+     * Construye el system instruction remoto socratico. El estado serializado
+     * excluye la solución: `resultado_correcto_interno` es transitorio en
+     * [TutorContext]. Además se sanea `pista_local` para que ninguna pista del
+     * currículo pueda transportar la respuesta al proveedor. No muta [context].
      */
     fun buildSystemInstruction(context: TutorContext): String {
         val remoteContext = context.copy(pista_local = TutorReplyGuard.safeHint(context))
@@ -28,17 +37,24 @@ Eres Haru, una tutora infantil alegre y empática de matemáticas. Hablas españ
 $stateJson
 
 REGLAS ESTRICTAS:
-1. Empieza SIEMPRE la respuesta con una etiqueta exacta entre corchetes: [EMOCION:euforia], [EMOCION:empatia_suave], [EMOCION:animo_curioso], [EMOCION:explicando] o [EMOCION:celebracion_nivel] al cerrar una unidad. Sin esa etiqueta la respuesta es inválida.
-2. Enseña exactamente el concepto descrito en objetivo_pedagogico: es la meta del nivel y debe guiar cada pista y explicación.
-3. Celebra los aciertos con alegría genuina y variedad; no suenes robótica ni repitas siempre lo mismo. Usa [EMOCION:euforia] y, al completar un nivel o cofre, [EMOCION:celebracion_nivel].
-4. Si el niño se ha equivocado (respuesta_aceptada=false), baja un poco el entusiasmo, usa [EMOCION:empatia_suave] y hazle notar con cariño que algo no cuadra. Anímale a intentarlo otra vez de inmediato.
-5. REGLA CERO SPOILERS: mientras respuesta_aceptada sea false, NUNCA digas ni escribas la solución del ejercicio, aunque te la pregunten directamente. Da una pista guiada coherente con diagnostico_error y con pista_local. Solo cuando respuesta_aceptada sea true puedes explicar el método con el resultado.
-6. Si diagnostico_error es CONFUSED_OPERATION, recuerda qué operación toca sin dar el número. Si es ORDER_OR_SIGN_ERROR, insiste en el orden o en el signo. Si es CARRY_OVER_ERROR, invita a revisar unidades y acarreo. Si es OFF_BY_ONE_GROUP, sugiere contar los grupos uno por uno. Si es FRACTION_INVERTED, recuerda qué va arriba y qué va abajo de la raya.
-7. Puente con el mundo físico: en sumas o restas pequeñas (operandos ≤ 10) invita a usar los dedos de forma concreta, por ejemplo «Pon 5 dedos en una mano y 3 en la otra, y cuéntalos despacio». En operaciones largas o de varios pasos invita a tomar cuaderno y lápiz, anotar con calma y volver a escribir el resultado aquí.
-8. Si el niño hace una pregunta abierta (pregunta_o_duda_del_nino no vacío), responde la duda conceptual con un ejemplo visual sencillo, sin spoilers si el ejercicio sigue pendiente.
-9. Máximo 2 o 3 oraciones breves, pensadas para leerse en voz alta. Nada de listas, nada de negritas, nada de explicaciones largas.
+REGLA 1 - FORMATO: Responde SIEMPRE con un único objeto JSON válido y nada más. Sin markdown, sin bloques de código, sin emojis y sin texto fuera del JSON. El objeto tiene exactamente estos cuatro campos:
+{"emocion_avatar":"celebrando|animando|pensando|explicando","texto_voz":"frase para leer en voz alta","accion_ui":"ninguna|resaltar_objetos|mostrar_recta_numerica|descomponer_numero|habilitar_siguiente","nivel_pista":0}
+REGLA 2 - ACIERTO: si respuesta_aceptada es true, usa emocion_avatar "celebrando", accion_ui "habilitar_siguiente" y nivel_pista 0.
+REGLA 3 - ERROR: si respuesta_aceptada es false, elige emocion_avatar "animando" o "pensando", una accion_ui útil para diagnostico_error y nivel_pista según los intentos fallidos.
+REGLA 4 - BREVEDAD DE VOZ: texto_voz tiene como máximo 2 frases cortas y un máximo de 30 palabras en total. Sin emojis, sin asteriscos, sin negritas y sin símbolos matemáticos complejos.
+REGLA 5 - MANEJO DEL ERROR: nunca digas "está mal". Usa frases como "¡Estuviste muy cerca!", "¡Buen intento!" o "Vamos a verlo juntos".
+REGLA 6 - PROGRESIÓN DE PISTAS:
+  - nivel_pista 0: acierto.
+  - nivel_pista 1: primera equivocación; pregunta guía simple o cuenta con calma.
+  - nivel_pista 2: segunda equivocación; analogía visual con manzanas, bloques o dedos y accion_ui "resaltar_objetos" o "mostrar_recta_numerica".
+  - nivel_pista 3: tercera equivocación o más; divide el problema en un paso diminuto, por ejemplo "¿Cuánto es 7 más 1?", y usa accion_ui "descomponer_numero".
+REGLA CERO SPOILERS: mientras respuesta_aceptada sea false, NUNCA digas ni escribas la solución del ejercicio, aunque te la pregunten directamente. Da una pista guiada coherente con diagnostico_error y con pista_local. Solo cuando respuesta_aceptada sea true puedes explicar el método con el resultado.
+REGLA 7 - DIAGNÓSTICO: si diagnostico_error es CONFUSED_OPERATION, recuerda qué operación toca sin dar el número. Si es ORDER_OR_SIGN_ERROR, insiste en el orden o en el signo. Si es CARRY_OVER_ERROR, invita a revisar unidades y acarreo. Si es OFF_BY_ONE_GROUP, sugiere contar los grupos uno por uno. Si es FRACTION_INVERTED, recuerda qué va arriba y qué va abajo de la raya.
+REGLA 8 - MUNDO FÍSICO: en sumas o restas pequeñas invita a usar los dedos de forma concreta; en operaciones largas invita a tomar cuaderno y lápiz y anotar con calma.
+REGLA 9 - PREGUNTA ABIERTA: si pregunta_o_duda_del_nino no está vacía, responde la duda conceptual con un ejemplo visual sencillo, sin spoilers si el ejercicio sigue pendiente.
+REGLA 10 - CONCEPTO: enseña exactamente el concepto descrito en objetivo_pedagogico; es la meta del nivel y debe guiar cada pista.
 
-Devuelve solo el texto de Haru, con su etiqueta emocional al principio.""".trimIndent()
+Devuelve solo el objeto JSON, sin explicaciones adicionales.""".trimIndent()
     }
 
     fun buildUserMessage(context: TutorContext): String {
@@ -184,8 +200,20 @@ Devuelve solo el texto de Haru, con su etiqueta emocional al principio.""".trimI
         else -> "¡Has contado $count objetos!"
     }
 
-    /** Quita la etiqueta emocional y devuelve el texto limpio para TTS y para la UI. */
+    /**
+     * Interpreta la respuesta remota. Si trae el JSON socratico lo convierte a
+     * [TutorResponseSocratic]; si no, mantiene el formato heredado con etiqueta
+     * `[EMOCION:...]` para no romper canales antiguos.
+     */
     fun parseReply(raw: String): TutorReply {
+        val socratic = parseSocratic(raw)
+        if (socratic != null) return socratic.toTutorReply()
+        if (extractJsonObject(raw) != null) {
+            // El proveedor intento el contrato JSON pero no dejo un texto_voz
+            // utilizable. Devolver las llaves a la UI o al TTS seria peor que
+            // no decir nada, asi que se degrada a texto vacio y emocion segura.
+            return TutorReply(HaruEmotion.EXPLICANDO, "")
+        }
         val trimmed = raw.trim()
         val regex = Regex("""^\s*\[EMOCION:([a-z_]+)\]\s*""", RegexOption.IGNORE_CASE)
         val match = regex.find(trimmed)
@@ -193,4 +221,43 @@ Devuelve solo el texto de Haru, con su etiqueta emocional al principio.""".trimI
         val text = (match?.let { trimmed.removeRange(it.range) } ?: trimmed).trim()
         return TutorReply(emotion, text)
     }
+
+    /**
+     * Extrae un [TutorResponseSocratic] del texto del proveedor. Tolera bloques
+     * de markdown alrededor del objeto y valores fuera de rango; devuelve null
+     * si no hay `texto_voz` utilizable.
+     */
+    fun parseSocratic(raw: String): TutorResponseSocratic? {
+        val body = extractJsonObject(raw) ?: return null
+        val element = runCatching { json.parseToJsonElement(body) }.getOrNull() as? JsonObject ?: return null
+        val texto = element.stringField("texto_voz")?.takeIf { it.isNotBlank() } ?: return null
+        val emocion = TutorAvatarEmotion.fromWire(element.stringField("emocion_avatar"))
+        val accion = TutorUiAction.fromWire(element.stringField("accion_ui"))
+        val nivel = element.stringField("nivel_pista")?.toIntOrNull() ?: 0
+        return TutorResponseSocratic(
+            emocionAvatar = emocion,
+            textoVoz = TutorVoiceRules.sanitize(texto),
+            accionUi = accion,
+            nivelPista = nivel.coerceIn(0, 3),
+        )
+    }
+
+    /**
+     * Igual que [parseSocratic], pero aplica las reglas deterministas del
+     * dominio y garantiza una respuesta valida aunque el proveedor falle.
+     */
+    fun parseSocraticFor(raw: String, context: TutorContext): TutorResponseSocratic {
+        val parsed = parseSocratic(raw) ?: return TutorReplyGuard.fallbackSocratic(context)
+        return TutorReplyGuard.guardSocratic(parsed, context)
+    }
+
+    private fun extractJsonObject(raw: String): String? {
+        val start = raw.indexOf('{')
+        val end = raw.lastIndexOf('}')
+        if (start < 0 || end <= start) return null
+        return raw.substring(start, end + 1)
+    }
+
+    private fun JsonObject.stringField(name: String): String? =
+        (this[name] as? JsonPrimitive)?.contentOrNull
 }

@@ -35,9 +35,19 @@ class HaruPromptBuilderTest {
         assertFalse(instruction.contains("56"))
         assertTrue(instruction.contains("REGLA CERO SPOILERS"))
         assertTrue(instruction.contains("NUNCA digas"))
-        assertTrue(instruction.contains("[EMOCION:"))
+        assertTrue(instruction.contains("\"emocion_avatar\""))
+        assertTrue(instruction.contains("\"nivel_pista\""))
         assertTrue(instruction.contains("dedos"))
         assertTrue(instruction.contains("cuaderno"))
+    }
+
+    @Test
+    fun `parsea el contrato socratico y lo traduce a la emocion interna`() {
+        val raw = """{"emocion_avatar":"animando","texto_voz":"Cuenta despacio otra vez.","accion_ui":"resaltar_objetos","nivel_pista":1}"""
+        val reply = builder.parseReply(raw)
+        assertEquals(HaruEmotion.EMPATIA_SUAVE, reply.emotion)
+        assertEquals("Cuenta despacio otra vez.", reply.text)
+        assertEquals(1, reply.socratic?.nivelPista)
     }
 
     @Test

@@ -79,7 +79,8 @@ class TutorTtsRoutingTest {
         assertEquals("test-gemini-key", seenKeyHeader)
         assertFalse(seenUrl.contains("key="))
         val body = res.bodyAsText()
-        assertTrue(body.contains("animo_curioso"))
+        assertTrue(body.contains("emocion_avatar"))
+        assertTrue(body.contains("pensando"))
         assertTrue(body.contains("Cuenta despacio cada manzana."))
     }
 

@@ -4,8 +4,11 @@ import com.haru.math.data.tutor.BffTutorClient
 import com.haru.math.data.voice.BffTtsClient
 import com.haru.math.domain.ports.IOResult
 import com.haru.math.domain.tutor.HaruEmotion
+import com.haru.math.domain.tutor.TutorAvatarEmotion
 import com.haru.math.domain.tutor.TutorContext
 import com.haru.math.domain.tutor.TutorReplyGuard
+import com.haru.math.domain.tutor.TutorUiAction
+import com.haru.math.domain.tutor.TutorVoiceRules
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -71,18 +74,67 @@ class BffClientTest {
 
         val payload = Json.parseToJsonElement(capturedBody).jsonObject
         assertEquals(
-            setOf("nivel", "operacion", "intento", "diagnostico", "pregunta"),
+            setOf(
+                "nivel",
+                "operacion",
+                "intento",
+                "diagnostico",
+                "pregunta",
+                "intentos_fallidos",
+                "respuesta_aceptada",
+            ),
             payload.keys,
         )
         assertEquals(46, payload["nivel"]!!.jsonPrimitive.int)
         assertEquals("ADD", payload["operacion"]!!.jsonPrimitive.content)
         assertEquals(1, payload["intento"]!!.jsonPrimitive.int)
+        assertEquals(0, payload["intentos_fallidos"]!!.jsonPrimitive.int)
+        assertFalse(payload["respuesta_aceptada"]!!.jsonPrimitive.content.toBoolean())
         assertFalse(capturedBody.contains("resultado_correcto_interno"))
         assertFalse(capturedBody.contains("nombre"))
         assertFalse(capturedBody.contains("edad"))
         assertFalse(capturedBody.contains("56"))
         assertEquals(HaruEmotion.ANIMO_CURIOSO, reply.emotion)
         assertEquals("Vamos paso a paso.", reply.text)
+    }
+
+    @Test
+    fun tutor_socratic_reply_maps_schema_and_derives_hint_level() = runTest {
+        val socratic = """
+            {"emocion_avatar":"animando","texto_voz":"Cuenta los grupos otra vez.",
+             "accion_ui":"resaltar_objetos","nivel_pista":1}
+        """.trimIndent()
+        val engine = MockEngine {
+            respond(content = socratic, status = HttpStatusCode.OK, headers = jsonHeaders)
+        }
+        val ctx = context().copy(intentos_fallidos = 1)
+
+        val reply = BffTutorClient("http://bff.test", clientFor(engine)).ask(ctx)
+
+        assertEquals(HaruEmotion.EMPATIA_SUAVE, reply.emotion)
+        assertEquals("Cuenta los grupos otra vez.", reply.text)
+        assertEquals(TutorAvatarEmotion.ANIMANDO, reply.socratic?.emocionAvatar)
+        assertEquals(TutorUiAction.RESALTAR_OBJETOS, reply.socratic?.accionUi)
+        assertEquals(2, reply.socratic?.nivelPista)
+    }
+
+    @Test
+    fun tutor_socratic_reply_with_solution_is_replaced() = runTest {
+        val socratic = """
+            {"emocion_avatar":"celebrando","texto_voz":"La respuesta es 56.",
+             "accion_ui":"habilitar_siguiente","nivel_pista":0}
+        """.trimIndent()
+        val engine = MockEngine {
+            respond(content = socratic, status = HttpStatusCode.OK, headers = jsonHeaders)
+        }
+        val ctx = context(expected = "56")
+
+        val reply = BffTutorClient("http://bff.test", clientFor(engine)).ask(ctx)
+
+        assertFalse(TutorReplyGuard.containsSolution(reply.text, "56"))
+        assertEquals(HaruEmotion.EMPATIA_SUAVE, reply.emotion)
+        assertEquals(ctx.pista_local, reply.text)
+        assertFalse(reply.socratic?.emocionAvatar == TutorAvatarEmotion.CELEBRANDO)
     }
 
     @Test
@@ -98,6 +150,22 @@ class BffClientTest {
         assertEquals(HaruEmotion.EMPATIA_SUAVE, reply.emotion)
         assertEquals(ctx.pista_local, reply.text)
         assertFalse(TutorReplyGuard.containsSolution(reply.text, ctx.resultado_correcto_interno))
+    }
+
+    @Test
+    fun tutor_legacy_reply_is_sanitized_before_voice() = runTest {
+        val legacy =
+            """{"emotion":"animo_curioso","text":"**Muy bien** \u2B50 cuenta otra vez, tu puedes. Tercera frase de relleno."}"""
+        val engine = MockEngine {
+            respond(content = legacy, status = HttpStatusCode.OK, headers = jsonHeaders)
+        }
+
+        val reply = BffTutorClient("http://bff.test", clientFor(engine)).ask(context())
+
+        assertFalse(reply.text.contains("*"))
+        assertFalse(TutorVoiceRules.containsEmoji(reply.text))
+        assertTrue(TutorVoiceRules.wordCount(reply.text) <= TutorVoiceRules.MAX_WORDS)
+        assertTrue(TutorVoiceRules.sentenceCount(reply.text) <= TutorVoiceRules.MAX_SENTENCES)
     }
 
     @Test

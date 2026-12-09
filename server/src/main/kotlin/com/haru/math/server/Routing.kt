@@ -12,9 +12,11 @@ import io.ktor.server.plugins.ratelimit.*
 import io.ktor.server.request.*
 import io.ktor.server.response.*
 import io.ktor.server.routing.*
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -46,12 +48,36 @@ data class TutorRequest(
     val intento: Int? = null,
     val diagnostico: String? = null,
     val pregunta: String? = null,
+    val intentos_fallidos: Int? = null,
+    val respuesta_aceptada: Boolean? = null,
 )
 
+/**
+ * Contrato socratico de `POST /tutor`. Los nombres de campo son el JSON publico;
+ * no existe campo para la solucion ni para datos del menor.
+ */
 @Serializable
-data class TutorResponse(
-    val emotion: String,
-    val text: String,
+data class TutorSocraticResponse(
+    @SerialName("emocion_avatar")
+    val emocionAvatar: String,
+    @SerialName("texto_voz")
+    val textoVoz: String,
+    @SerialName("accion_ui")
+    val accionUi: String,
+    @SerialName("nivel_pista")
+    val nivelPista: Int,
+)
+
+/** Estado enviado al proveedor: sin solucion, sin PII y con los intentos fallidos. */
+@Serializable
+private data class TutorStatePayload(
+    val nivel: Int,
+    val operacion: String,
+    val intento: Int,
+    val diagnostico: String,
+    val pregunta: String,
+    val intentos_fallidos: Int,
+    val respuesta_aceptada: Boolean,
 )
 
 @Serializable
@@ -70,7 +96,11 @@ private data class GeminiContent(val role: String, val parts: List<GeminiTextPar
 private data class GeminiSystemInstruction(val parts: List<GeminiTextPart>)
 
 @Serializable
-private data class GeminiGenConfig(val temperature: Double = 0.7, val maxOutputTokens: Int = 220)
+private data class GeminiGenConfig(
+    val temperature: Double,
+    val maxOutputTokens: Int,
+    val responseMimeType: String,
+)
 
 @Serializable
 private data class GeminiGeneratePayload(
@@ -112,18 +142,118 @@ fun validateTutorRequest(request: TutorRequest): Boolean {
     if (operacion.isEmpty() || operacion.length > 80) return false
     val intento = request.intento ?: 1
     if (intento !in 1..100) return false
+    if ((request.intentos_fallidos ?: 0) !in 0..99) return false
     if ((request.diagnostico?.length ?: 0) > 120) return false
     if ((request.pregunta?.length ?: 0) > 500) return false
     return true
 }
 
-internal fun parseTutorReplyText(raw: String): TutorResponse {
-    val trimmed = raw.trim()
-    val regex = Regex("""^\s*\[EMOCION:([a-z_]+)\]\s*""", RegexOption.IGNORE_CASE)
-    val match = regex.find(trimmed)
-    val emotion = match?.groupValues?.getOrNull(1)?.lowercase() ?: "explicando"
-    val text = (match?.let { trimmed.removeRange(it.range) } ?: trimmed).trim()
-    return TutorResponse(emotion = emotion, text = text)
+/**
+ * Extrae el contrato socratico de la respuesta del proveedor. Tolera bloques de
+ * markdown alrededor del objeto y no lanza ante JSON malformado.
+ */
+internal fun extractSocratic(raw: String): TutorSocraticResponse? {
+    val start = raw.indexOf('{')
+    val end = raw.lastIndexOf('}')
+    if (start < 0 || end <= start) return null
+    val element = runCatching { bffJson.parseToJsonElement(raw.substring(start, end + 1)).jsonObject }
+        .getOrNull() ?: return null
+    val texto = element["texto_voz"]?.jsonPrimitive?.contentOrNull
+        ?.takeIf { it.isNotBlank() } ?: return null
+    val emocion = element["emocion_avatar"]?.jsonPrimitive?.contentOrNull
+        ?.trim()?.lowercase()
+        ?.takeIf { it in SocraticText.AVATAR_EMOTIONS } ?: "pensando"
+    val accion = element["accion_ui"]?.jsonPrimitive?.contentOrNull
+        ?.trim()?.lowercase()
+        ?.takeIf { it in SocraticText.UI_ACTIONS } ?: "ninguna"
+    val nivel = element["nivel_pista"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
+    return TutorSocraticResponse(
+        emocionAvatar = emocion,
+        textoVoz = texto,
+        accionUi = accion,
+        nivelPista = nivel.coerceIn(0, 3),
+    )
+}
+
+/** Convierte el formato heredado `[EMOCION:...]` al contrato socratico. */
+internal fun legacySocratic(raw: String): TutorSocraticResponse? {
+    val match = Regex("""^\s*\[EMOCION:([a-z_]+)\]\s*""", RegexOption.IGNORE_CASE).find(raw) ?: return null
+    val text = raw.removeRange(match.range).trim()
+    if (text.isBlank()) return null
+    val emotion = when (match.groupValues[1].trim().lowercase()) {
+        "euforia", "celebracion_nivel" -> "celebrando"
+        "empatia_suave" -> "animando"
+        "animo_curioso" -> "pensando"
+        else -> "explicando"
+    }
+    return TutorSocraticResponse(
+        emocionAvatar = emotion,
+        textoVoz = text,
+        accionUi = "ninguna",
+        nivelPista = 0,
+    )
+}
+
+/** Accion de interfaz coherente con el nivel de andamiaje. */
+internal fun actionForLevel(level: Int): String = when (level.coerceIn(1, 3)) {
+    1 -> "ninguna"
+    2 -> "resaltar_objetos"
+    else -> "descomponer_numero"
+}
+
+/** Respuesta socratica segura cuando el proveedor no devuelve nada usable. */
+internal fun fallbackSocratic(failedAttempts: Int, accepted: Boolean): TutorSocraticResponse {
+    if (accepted) {
+        return TutorSocraticResponse(
+            emocionAvatar = "celebrando",
+            textoVoz = SocraticText.CELEBRATION_TEXT,
+            accionUi = "habilitar_siguiente",
+            nivelPista = 0,
+        )
+    }
+    val level = (failedAttempts + 1).coerceIn(1, 3)
+    return TutorSocraticResponse(
+        emocionAvatar = "animando",
+        textoVoz = "Mira la pizarra y cuenta despacio conmigo. Vamos paso a paso.",
+        accionUi = actionForLevel(level),
+        nivelPista = level,
+    )
+}
+
+/**
+ * Normaliza la respuesta del modelo al contrato socratico: limpia la voz, fija
+ * el andamiaje segun los intentos fallidos reales y bloquea celebraciones o
+ * habilitaciones mientras el ejercicio siga pendiente.
+ */
+internal fun normalizeSocratic(
+    raw: String,
+    failedAttempts: Int,
+    accepted: Boolean,
+): TutorSocraticResponse {
+    val candidate = extractSocratic(raw) ?: legacySocratic(raw)
+    if (accepted) {
+        // El acierto ya no puede filtrar una solucion: se conserva el texto
+        // seguro del modelo si existe y, si no, la celebracion de respaldo.
+        val text = candidate?.let { SocraticText.sanitizeVoice(it.textoVoz) }.orEmpty()
+        return TutorSocraticResponse(
+            emocionAvatar = "celebrando",
+            textoVoz = text.ifBlank { SocraticText.CELEBRATION_TEXT },
+            accionUi = "habilitar_siguiente",
+            nivelPista = 0,
+        )
+    }
+    if (candidate == null) return fallbackSocratic(failedAttempts, accepted = false)
+    val level = (failedAttempts + 1).coerceIn(1, 3)
+    val text = SocraticText.sanitizeVoice(candidate.textoVoz)
+    if (text.isBlank()) return fallbackSocratic(failedAttempts, accepted = false)
+    val emotion = if (candidate.emocionAvatar == "celebrando") "animando" else candidate.emocionAvatar
+    val action = if (candidate.accionUi == "habilitar_siguiente") actionForLevel(level) else candidate.accionUi
+    return TutorSocraticResponse(
+        emocionAvatar = emotion,
+        textoVoz = text,
+        accionUi = action,
+        nivelPista = level,
+    )
 }
 
 fun Application.configureRouting(
@@ -150,22 +280,42 @@ fun Application.configureRouting(
 
                 val preguntaSanitizada = sanitizePrompt(body.pregunta)
                 val diagnosticoSanitizado = sanitizePrompt(body.diagnostico).take(120)
-                val userPrompt = buildString {
-                    append("Nivel: ${body.nivel}, Operacion: ${body.operacion?.trim()}, Intento: ${body.intento ?: 1}")
-                    if (diagnosticoSanitizado.isNotEmpty()) append(", Diagnostico: $diagnosticoSanitizado")
-                    if (preguntaSanitizada.isNotEmpty()) append(", Pregunta: $preguntaSanitizada")
-                }
-
+                val intentosFallidos = (body.intentos_fallidos ?: 0).coerceIn(0, 99)
+                val aceptada = body.respuesta_aceptada ?: false
+                val state = TutorStatePayload(
+                    nivel = body.nivel ?: 1,
+                    operacion = body.operacion?.trim().orEmpty(),
+                    intento = body.intento ?: 1,
+                    diagnostico = diagnosticoSanitizado,
+                    pregunta = preguntaSanitizada,
+                    intentos_fallidos = intentosFallidos,
+                    respuesta_aceptada = aceptada,
+                )
                 val systemPrompt =
-                    "Eres Haru, una tutora infantil amable de matematicas. " +
-                        "Empieza con [EMOCION:euforia], [EMOCION:animo_curioso], [EMOCION:empatia_suave], " +
-                        "[EMOCION:explicando] o [EMOCION:celebracion_nivel]. " +
-                        "Da una pista breve y pedagogica sin calcular ni revelar la respuesta correcta."
+                    "Eres Haru, una tutora infantil alegre y empatica de matematicas. " +
+                        "Recibes el estado del ejercicio en JSON: " + bffJson.encodeToString(state) + ". " +
+                        "Responde SOLO con un objeto JSON valido de cuatro campos: " +
+                        "emocion_avatar (celebrando, animando, pensando o explicando), " +
+                        "texto_voz (maximo 2 frases y 30 palabras, sin emojis ni markdown), " +
+                        "accion_ui (ninguna, resaltar_objetos, mostrar_recta_numerica, descomponer_numero o habilitar_siguiente) " +
+                        "y nivel_pista (0 a 3). " +
+                        "REGLA CERO SPOILERS: si respuesta_aceptada es false, NUNCA digas ni escribas la solucion. " +
+                        "Si es true, usa emocion_avatar celebrando y accion_ui habilitar_siguiente. " +
+                        "Nunca digas que esta mal: usa animos como Estuviste muy cerca o Buen intento."
 
                 val payload = GeminiGeneratePayload(
                     systemInstruction = GeminiSystemInstruction(listOf(GeminiTextPart(systemPrompt))),
-                    contents = listOf(GeminiContent(role = "user", parts = listOf(GeminiTextPart(userPrompt)))),
-                    generationConfig = GeminiGenConfig(),
+                    contents = listOf(
+                        GeminiContent(
+                            role = "user",
+                            parts = listOf(GeminiTextPart("Estado del ejercicio: " + bffJson.encodeToString(state))),
+                        ),
+                    ),
+                    generationConfig = GeminiGenConfig(
+                        temperature = 0.7,
+                        maxOutputTokens = 220,
+                        responseMimeType = "application/json",
+                    ),
                 )
 
                 val model = secrets.geminiModel()
@@ -192,7 +342,10 @@ fun Application.configureRouting(
                         call.respond(HttpStatusCode.BadGateway, mapOf("error" to "respuesta vacia del tutor"))
                         return@post
                     }
-                    call.respond(HttpStatusCode.OK, parseTutorReplyText(rawText))
+                    call.respond(
+                        HttpStatusCode.OK,
+                        normalizeSocratic(rawText, intentosFallidos, aceptada),
+                    )
                 } catch (_: Exception) {
                     call.respond(HttpStatusCode.BadGateway, mapOf("error" to "error en proxy"))
                 }

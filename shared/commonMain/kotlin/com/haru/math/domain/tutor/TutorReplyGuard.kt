@@ -14,6 +14,9 @@ object TutorReplyGuard {
     private const val FALLBACK_HINT =
         "Mira la pizarra y cuenta despacio conmigo. Vamos paso a paso."
 
+    private const val CELEBRATION_FALLBACK =
+        "Excelente, lo lograste. Vamos con el siguiente."
+
     /**
      * Devuelve [reply] sin cambios si el ejercicio ya fue aceptado, si no hay
      * solucion local o si el texto no revela la solucion. En caso contrario,
@@ -27,6 +30,83 @@ object TutorReplyGuard {
         return reply.copy(
             emotion = HaruEmotion.EMPATIA_SUAVE,
             text = safeHint(context),
+            socratic = reply.socratic?.let {
+                it.copy(
+                    emocionAvatar = TutorAvatarEmotion.ANIMANDO,
+                    textoVoz = safeHint(context),
+                )
+            },
+        )
+    }
+
+    /**
+     * Aplica las reglas socraticas de forma determinista sobre la respuesta
+     * remota: limpia la voz, deriva el andamiaje de los intentos fallidos y
+     * bloquea cualquier spoiler. Gana siempre sobre lo que proponga el modelo.
+     */
+    fun guardSocratic(
+        reply: TutorResponseSocratic,
+        context: TutorContext,
+    ): TutorResponseSocratic {
+        val clean = reply.copy(textoVoz = TutorVoiceRules.sanitize(reply.textoVoz))
+        if (context.respuesta_aceptada) {
+            return clean.copy(
+                emocionAvatar = TutorAvatarEmotion.CELEBRANDO,
+                accionUi = TutorUiAction.HABILITAR_SIGUIENTE,
+                nivelPista = 0,
+                textoVoz = clean.textoVoz.ifBlank { CELEBRATION_FALLBACK },
+            )
+        }
+
+        val level = hintLevel(context)
+        var guarded = clean.copy(nivelPista = level)
+        if (guarded.emocionAvatar == TutorAvatarEmotion.CELEBRANDO) {
+            guarded = guarded.copy(emocionAvatar = TutorAvatarEmotion.ANIMANDO)
+        }
+        if (guarded.accionUi == TutorUiAction.HABILITAR_SIGUIENTE) {
+            guarded = guarded.copy(accionUi = TutorUiAction.RESALTAR_OBJETOS)
+        }
+
+        val expected = context.resultado_correcto_interno.trim()
+        if (expected.isNotEmpty() && containsSolution(guarded.textoVoz, expected)) {
+            guarded = guarded.copy(
+                emocionAvatar = TutorAvatarEmotion.ANIMANDO,
+                textoVoz = TutorVoiceRules.sanitize(safeHint(context)),
+            )
+        }
+        if (guarded.textoVoz.isBlank()) {
+            guarded = guarded.copy(textoVoz = TutorVoiceRules.sanitize(safeHint(context)))
+        }
+        return guarded
+    }
+
+    /** Nivel de pista segun las equivocaciones acumuladas antes de esta respuesta. */
+    fun hintLevel(context: TutorContext): Int =
+        (context.intentos_fallidos + 1).coerceIn(1, 3)
+
+    /** Accion de interfaz coherente con el nivel de andamiaje. */
+    fun actionForHint(level: Int): TutorUiAction = when (level.coerceIn(1, 3)) {
+        1 -> TutorUiAction.NINGUNA
+        2 -> TutorUiAction.RESALTAR_OBJETOS
+        else -> TutorUiAction.DESCOMPONER_NUMERO
+    }
+
+    /** Respuesta socratica de respaldo cuando el proveedor no devuelve nada usable. */
+    fun fallbackSocratic(context: TutorContext): TutorResponseSocratic {
+        if (context.respuesta_aceptada) {
+            return TutorResponseSocratic(
+                emocionAvatar = TutorAvatarEmotion.CELEBRANDO,
+                textoVoz = CELEBRATION_FALLBACK,
+                accionUi = TutorUiAction.HABILITAR_SIGUIENTE,
+                nivelPista = 0,
+            )
+        }
+        val level = hintLevel(context)
+        return TutorResponseSocratic(
+            emocionAvatar = TutorAvatarEmotion.ANIMANDO,
+            textoVoz = TutorVoiceRules.sanitize(safeHint(context)),
+            accionUi = actionForHint(level),
+            nivelPista = level,
         )
     }
 
