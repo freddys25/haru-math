@@ -22,6 +22,22 @@ class HybridVoiceOutput(
         }
     }
 
+    override fun playTest(onAmplitude: (Float) -> Unit, onDone: () -> Unit) {
+        if (elevenLabs.isConfigured()) {
+            elevenLabs.playTest(onAmplitude, onDone)
+        } else {
+            native.playTest(onAmplitude, onDone)
+        }
+    }
+
+    override fun speakReply(raw: String, onAmplitude: (Float) -> Unit, onDone: () -> Unit) {
+        if (elevenLabs.isConfigured()) {
+            elevenLabs.speakReply(raw, onAmplitude, onDone)
+        } else {
+            native.speakReply(raw, onAmplitude, onDone)
+        }
+    }
+
     override fun stop() {
         elevenLabs.stop()
         native.stop()

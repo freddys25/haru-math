@@ -1,13 +1,14 @@
 package com.haru.math.graphics
 
+import kotlin.math.abs
 import kotlin.math.hypot
 
 /**
- * Normalización de candidatos "parecidos a dígitos" y respaldo geométrico para el cero.
+ * Normalizacion de candidatos "parecidos a digitos" y respaldo geometrico para el cero.
  *
  * Los niños escriben con el dedo y los motores de tinta digital suelen devolver la
- * letra que se parece al número (O por 0, S por 5, B por 8...). Este objeto se aplica
- * en la frontera del reconocedor, así que funciona igual con las plantillas locales,
+ * letra que se parece al numero (O por 0, S por 5, B por 8...). Este objeto se aplica
+ * en la frontera del reconocedor, asi que funciona igual con las plantillas locales,
  * con un futuro ML Kit Digital Ink y con el campo de texto.
  */
 object DigitRecognizer {
@@ -30,9 +31,9 @@ object DigitRecognizer {
         expected?.length == 1 && expected[0].isDigit()
 
     /**
-     * Convierte el símbolo devuelto por el reconocedor a un dígito.
-     * Solo se reescriben letras cuando el ejercicio espera un único dígito,
-     * para no romper fracciones, negativos ni números de varias cifras.
+     * Convierte el simbolo devuelto por el reconocedor a un digito.
+     * Solo se reescriben letras cuando el ejercicio espera un unico digito,
+     * para no romper fracciones, negativos ni numeros de varias cifras.
      */
     fun normalize(candidate: String?, expected: String?): String? {
         val raw = candidate?.trim()?.take(8) ?: return null
@@ -57,12 +58,12 @@ object DigitRecognizer {
     }
 
     /**
-     * Detección geométrica de respaldo: un trazo cerrado con proporción de óvalo
-     * vertical se acepta como cero aunque el reconocedor principal devuelva vacío.
+     * Deteccion geometrica de respaldo: un trazo cerrado con proporcion de ovalo
+     * vertical se acepta como cero aunque el reconocedor principal devuelva vacio.
      */
     fun isClosedOval(strokes: List<List<InkPoint>>): Boolean {
         val points = strokes.flatten().filter {
-            it.x.isFinite() && it.y.isFinite() && kotlin.math.abs(it.x) < 1e6f && kotlin.math.abs(it.y) < 1e6f
+            it.x.isFinite() && it.y.isFinite() && abs(it.x) < 1e6f && abs(it.y) < 1e6f
         }
         if (points.size < 8) return false
 
@@ -82,7 +83,6 @@ object DigitRecognizer {
 
         val centerX = (minX + maxX) / 2f
         val centerY = (minY + maxY) / 2f
-        // Un óvalo cerrado reparte puntos por los cuatro cuadrantes (con tolerancia).
         val occupied = points.map { (it.x < centerX) to (it.y < centerY) }.toSet()
         return occupied.size >= 3
     }

@@ -34,7 +34,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.haru.math.domain.curriculum.LevelSpec
-import com.haru.math.state.OnboardingUiState
+import com.haru.math.presentation.OnboardingUiState
+import com.haru.math.presentation.VoiceMode
 import com.haru.math.ui.components.Duolingo3DButton
 
 /**
@@ -52,7 +53,7 @@ fun ParentalSettingsScreen(
     onGeminiKey: (String) -> Unit,
     onElevenLabsKey: (String) -> Unit,
     onVoiceId: (String) -> Unit,
-    onVoiceMode: (com.haru.math.data.voice.VoiceMode) -> Unit,
+    onVoiceMode: (VoiceMode) -> Unit,
     onPin: (String) -> Unit,
     onSaveGeminiSettings: () -> Unit,
     onTestConnection: () -> Unit,

@@ -47,7 +47,8 @@ import com.haru.math.graphics.HaruCoral
 import com.haru.math.graphics.HaruDeepBlue
 import com.haru.math.graphics.HaruGreen
 import com.haru.math.graphics.HaruYellow
-import com.haru.math.state.ConnectionStatus
+import com.haru.math.presentation.ConnectionStatus
+import com.haru.math.presentation.VoiceMode
 import com.haru.math.state.OnboardingViewModel
 import com.haru.math.ui.components.Duolingo3DButton
 

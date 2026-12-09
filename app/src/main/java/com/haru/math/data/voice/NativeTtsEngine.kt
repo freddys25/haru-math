@@ -7,6 +7,8 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import com.haru.math.domain.tutor.HaruEmotion
+import com.haru.math.domain.tutor.HaruPromptBuilder
+import com.haru.math.domain.tutor.TutorReply
 import com.haru.math.domain.tutor.VoiceOutput
 import com.haru.math.state.SyntheticEnvelope
 import kotlinx.coroutines.CoroutineScope
@@ -21,6 +23,7 @@ import java.util.Locale
 
 /** TextToSpeech nativo en español, sin Google Play Services. */
 class NativeTtsEngine(context: Context) : VoiceOutput {
+    private val promptBuilder = HaruPromptBuilder()
 
     private var tts: TextToSpeech? = null
     private var ready = false
@@ -140,6 +143,20 @@ class NativeTtsEngine(context: Context) : VoiceOutput {
         stop()
         tts?.shutdown()
         tts = null
+    }
+
+    override fun playTest(onAmplitude: (Float) -> Unit, onDone: () -> Unit) {
+        speak(
+            text = "¡Hola! Soy Haru. Tu voz suena muy bien.",
+            emotion = HaruEmotion.EUFORIA,
+            onAmplitude = onAmplitude,
+            onDone = onDone,
+        )
+    }
+
+    override fun speakReply(raw: String, onAmplitude: (Float) -> Unit, onDone: () -> Unit) {
+        val reply: TutorReply = promptBuilder.parseReply(raw)
+        speak(reply.text, reply.emotion, onAmplitude, onDone)
     }
 
     private companion object {

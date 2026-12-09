@@ -5,5 +5,5 @@
  */
 expect object PlatformInfo {
     fun platformName(): String
-    fun versionLabel(): String
+    fun isDebug(): Boolean
 }

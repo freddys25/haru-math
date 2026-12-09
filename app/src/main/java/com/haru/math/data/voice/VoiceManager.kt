@@ -70,33 +70,16 @@ class VoiceManager(
         selected.speak(text, emotion, onAmplitude, done)
     }
 
-    /**
-     * Frase pedagógica corta del nivel (bienvenida, enunciado, conteo o feedback).
-     * Usa exactamente la misma ruta de voz femenina y lip-sync que el resto de Haru.
-     */
-    fun speakLesson(
-        text: String,
-        emotion: HaruEmotion,
-        onAmplitude: (Float) -> Unit,
-        onDone: () -> Unit = {},
-    ) {
-        speak(text, emotion, onAmplitude, onDone)
+    override fun playTest(onAmplitude: (Float) -> Unit, onDone: () -> Unit) {
+        val useElevenLabs = useElevenLabsProvider() && elevenLabs.isConfigured()
+        val selected = if (useElevenLabs) elevenLabs else native
+        selected.playTest(onAmplitude, onDone)
     }
 
-    /** Habla una respuesta cruda de Gemini, extrayendo su etiqueta emocional. */
-    fun speakReply(raw: String, onAmplitude: (Float) -> Unit, onDone: () -> Unit = {}) {
-        val reply: TutorReply = promptBuilder.parseReply(raw)
-        speak(reply.text, reply.emotion, onAmplitude, onDone)
-    }
-
-    /** Prueba parental: saluda con euforia y alimenta el lip-sync del avatar. */
-    fun playTest(onAmplitude: (Float) -> Unit, onDone: () -> Unit = {}) {
-        speak(
-            text = "¡Hola! Soy Haru. Tu voz suena muy bien.",
-            emotion = HaruEmotion.EUFORIA,
-            onAmplitude = onAmplitude,
-            onDone = onDone,
-        )
+    override fun speakReply(raw: String, onAmplitude: (Float) -> Unit, onDone: () -> Unit) {
+        val useElevenLabs = useElevenLabsProvider() && elevenLabs.isConfigured()
+        val selected = if (useElevenLabs) elevenLabs else native
+        selected.speakReply(raw, onAmplitude, onDone)
     }
 
     override fun stop() {

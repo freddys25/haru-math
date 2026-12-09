@@ -32,8 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import com.haru.math.data.voice.ElevenLabsVoiceOption
-import com.haru.math.data.voice.VoiceMode
+import com.haru.math.presentation.VoiceMode
 
 /** Tarjeta parental compartida por onboarding y ajustes protegidos por PIN. */
 @Composable
@@ -41,7 +40,7 @@ fun VoiceSettingsCard(
     mode: VoiceMode,
     apiKey: String,
     voiceId: String,
-    voiceOptions: List<ElevenLabsVoiceOption> = emptyList(),
+    voiceOptions: List<String> = emptyList(),
     voicesLoading: Boolean = false,
     testing: Boolean = false,
     onModeChange: (VoiceMode) -> Unit,
@@ -144,15 +143,15 @@ fun VoiceSettingsCard(
                     onDismissRequest = { voicesExpanded = false },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    voiceOptions.forEach { option ->
+                    voiceOptions.forEach { voiceName ->
                         DropdownMenuItem(
                             onClick = {
-                                onVoiceIdChange(option.id)
+                                onVoiceIdChange(voiceName)
                                 voicesExpanded = false
                                 onSave()
                             },
                         ) {
-                            Text("${option.name} · ${option.id}")
+                            Text(voiceName)
                         }
                     }
                 }

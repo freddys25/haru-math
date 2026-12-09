@@ -29,6 +29,19 @@ interface VoiceOutput {
         onDone: () -> Unit = {},
     )
     fun stop()
+    
+    /** Prueba parental: saluda con euforia y alimenta el lip-sync del avatar. */
+    fun playTest(
+        onAmplitude: (Float) -> Unit,
+        onDone: () -> Unit = {},
+    )
+    
+    /** Habla una respuesta cruda de Gemini, extrayendo su etiqueta emocional. */
+    fun speakReply(
+        raw: String,
+        onAmplitude: (Float) -> Unit,
+        onDone: () -> Unit = {},
+    )
 }
 
 /** Puente hacia HaruAvatarWidget, desacoplado de Compose. */

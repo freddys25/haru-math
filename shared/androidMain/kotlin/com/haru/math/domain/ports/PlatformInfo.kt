@@ -7,5 +7,5 @@
  */
 actual object PlatformInfo {
     actual fun platformName(): String = "android"
-    actual fun versionLabel(): String = "unknown"
+    actual fun isDebug(): Boolean = false
 }

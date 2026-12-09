@@ -8,10 +8,6 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
-data class InkPoint(val x: Float, val y: Float)
-
-data class Recognition(val symbol: String?, val confidence: Float)
-
 /**
  * Reconocedor local de dígitos por comparación de plantillas.
  *
@@ -84,8 +80,6 @@ class StrokeRecognizer {
         }
         if (length < 0.0001f) return List(count) { work.first() }
 
-        // Remuestreo de distancia constante que SIEMPRE termina en el último punto.
-        // Así una guía ya remuestreada vuelve a dar exactamente la misma guía.
         val step = length / (count - 1)
         var accumulated = 0f
         val result = mutableListOf(work.first())
@@ -115,39 +109,30 @@ class StrokeRecognizer {
 
     private fun buildTemplates(): Map<Char, List<InkPoint>> = mapOf(
         '0' to ellipse(0.5f, 0.5f, 0.28f, 0.42f, 24),
-        // Nariz corta y trazo superior estrecho: el niño y el recognizer ven un 1, no un 7.
         '1' to pts(0.38f, 0.28f, 0.50f, 0.08f, 0.50f, 0.94f),
-        // 2: curvita superior, diagonal descendente y base recta.
         '2' to pts(
             0.08f, 0.24f, 0.22f, 0.10f, 0.46f, 0.05f, 0.70f, 0.10f,
             0.88f, 0.26f, 0.78f, 0.46f, 0.54f, 0.66f, 0.28f, 0.84f,
             0.08f, 0.94f, 0.92f, 0.94f,
         ),
-        // 3: dos pancitas a la derecha; la inferior queda algo más amplia.
         '3' to pts(
             0.10f, 0.14f, 0.32f, 0.06f, 0.62f, 0.08f, 0.82f, 0.22f,
             0.66f, 0.42f, 0.46f, 0.49f, 0.72f, 0.52f, 0.88f, 0.70f,
             0.76f, 0.88f, 0.46f, 0.96f, 0.16f, 0.90f, 0.06f, 0.82f,
         ),
-        // 4: L abierta arriba con la barra al 62% y una vertical que la cruza.
         '4' to pts(0.70f, 0.06f, 0.10f, 0.62f, 0.92f, 0.62f, 0.70f, 0.06f, 0.70f, 0.96f),
-        // 5: techito corto, cuello izquierdo y panza abierta por la izquierda.
         '5' to pts(
             0.86f, 0.08f, 0.20f, 0.08f, 0.16f, 0.46f, 0.48f, 0.42f,
             0.76f, 0.52f, 0.88f, 0.72f, 0.72f, 0.92f, 0.32f, 0.94f,
             0.08f, 0.84f,
         ),
-        // 6: bajada curvada desde arriba a la derecha que cierra el bucle inferior.
         '6' to pts(
             0.82f, 0.12f, 0.56f, 0.18f, 0.30f, 0.40f, 0.16f, 0.66f,
             0.20f, 0.84f, 0.42f, 0.96f, 0.70f, 0.90f, 0.84f, 0.72f,
             0.72f, 0.56f, 0.46f, 0.58f, 0.24f, 0.70f,
         ),
-        // 7: techo recto y diagonal inclinada, sin barra cruzada.
         '7' to pts(0.08f, 0.10f, 0.92f, 0.10f, 0.60f, 0.50f, 0.34f, 0.94f),
-        // 8: dos bucles unidos; el de arriba es un poco menor.
         '8' to ellipse(0.5f, 0.27f, 0.22f, 0.21f, 14) + ellipse(0.5f, 0.73f, 0.28f, 0.24f, 14),
-        // 9: círculo cerrado arriba y bajada recta, sin gancho inferior.
         '9' to (ellipse(0.5f, 0.30f, 0.24f, 0.23f, 14) + pts(0.76f, 0.52f, 0.72f, 0.78f, 0.54f, 0.96f)),
     ).mapValues { (_, value) -> resample(normalize(value), samplesPerStroke) }
 

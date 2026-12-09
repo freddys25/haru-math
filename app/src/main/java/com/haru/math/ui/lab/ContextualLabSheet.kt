@@ -27,7 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.haru.math.domain.math.VisualKind
 import com.haru.math.domain.math.VisualSpec
 import com.haru.math.graphics.ProceduralVisual
-import com.haru.math.state.LabUiState
+import com.haru.math.presentation.LabUiState
 import com.haru.math.state.LabViewModel
 import com.haru.math.ui.components.HaruButton
 

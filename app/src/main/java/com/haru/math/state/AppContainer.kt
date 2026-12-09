@@ -91,14 +91,7 @@ class AppContainer(context: Context) {
         progress = progress,
         avatar = avatarController,
         voice = voice,
-        conversation = conversation,
-        recognizer = InkRecognizers.optional(
-            when {
-                BuildConfig.ENABLE_MLKIT_INK -> "com.haru.math.graphics.MlKitInkRecognizer"
-                BuildConfig.ENABLE_TFLITE_INK -> "com.haru.math.graphics.TfliteInkRecognizer"
-                else -> null
-            },
-        ),
+        speechInput = speech,
     )
     val labViewModel = LabViewModel(curriculum, labNarrator, avatarController, voice, promptBuilder)
 

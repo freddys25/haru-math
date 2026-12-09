@@ -30,7 +30,7 @@ import com.haru.math.domain.math.Exercise
 import com.haru.math.domain.math.VisualKind
 import com.haru.math.graphics.drawConfetti
 import com.haru.math.state.ExerciseViewModel
-import com.haru.math.state.ExerciseUiState
+import com.haru.math.presentation.ExerciseUiState
 import com.haru.math.ui.components.PedagogicalCoach
 import com.haru.math.ui.exercise.ExerciseScreen
 import com.haru.math.ui.components.TopStatusBar

@@ -175,6 +175,14 @@ class ElevenLabsTtsClient(
         else -> "ElevenLabs no pudo generar la voz; se usó la del teléfono."
     }
 
+    override fun playTest(onAmplitude: (Float) -> Unit, onDone: () -> Unit) {
+        nativeFallback().playTest(onAmplitude, onDone)
+    }
+
+    override fun speakReply(raw: String, onAmplitude: (Float) -> Unit, onDone: () -> Unit) {
+        nativeFallback().speakReply(raw, onAmplitude, onDone)
+    }
+
     override fun stop() {
         amplitudeJob?.cancel()
         runCatching { player?.stop() }

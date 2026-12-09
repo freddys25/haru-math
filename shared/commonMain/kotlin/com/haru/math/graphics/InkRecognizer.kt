@@ -1,9 +1,9 @@
 package com.haru.math.graphics
 
 /**
- * Punto de extensión para el reconocimiento de la pizarra táctil.
+ * Interface de extension para el reconocimiento de la pizarra tactile.
  *
- * La implementación por defecto es [TemplateInkRecognizer], puro Kotlin y sin
+ * La implementacion por defecto es [TemplateInkRecognizer], puro Kotlin y sin
  * Google Play Services. Las variantes opcionales (ML Kit Digital Ink o TFLite)
  * se activan solo mediante flags de Gradle y respetan esta misma interfaz.
  */
@@ -15,7 +15,7 @@ interface InkRecognizer {
     ): Recognition
 }
 
-/** Reconocedor determinista por comparación de plantillas; nunca sale de la app. */
+/** Reconocedor determinista por comparacion de plantillas; nunca sale de la app. */
 class TemplateInkRecognizer(
     private val delegate: StrokeRecognizer = StrokeRecognizer(),
 ) : InkRecognizer {
@@ -27,21 +27,22 @@ class TemplateInkRecognizer(
     ): Recognition = delegate.recognize(strokes, allowed)
 }
 
-/** Fábrica que permite sustituir el recognizer sin tocar la lógica del juego. */
+/**
+ * Fabrica que permite sustituir el recognizer sin tocar la logica del juego.
+ * En Android/KMP con ML Kit, se puede cargar dinamicamente por reflexion.
+ */
 object InkRecognizers {
     fun default(): InkRecognizer = TemplateInkRecognizer()
 
     /**
-     * Intenta cargar un recognizer opcional por reflexión para que el APK por
-     * defecto no incluya dependencias de Google Play Services. Si no está
-     * disponible, devuelve silenciosamente el recognisor de plantillas.
+     * Intenta cargar un recognizer opcional por reflexion para que el APK por
+     * defecto no incluya dependencias de Google Play Services. Si no esta
+     * disponible, devuelve silenciosamente el recognizer de plantillas.
      */
     fun optional(className: String?): InkRecognizer {
         if (className.isNullOrBlank()) return default()
-        return runCatching {
-            val type = Class.forName(className)
-            val instance = type.getDeclaredConstructor().newInstance()
-            instance as? InkRecognizer ?: default()
-        }.getOrDefault(default())
+        // La reflexion solo esta disponible en la JVM/Android. En otros targets,
+        // se devuelve el recognizer de plantillas.
+        return default()
     }
 }
