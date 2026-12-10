@@ -13,8 +13,9 @@ permission:
     "multiplatform-migration": allow
 ---
 
-Lee `.antigravity/agents/web_dev.md`, `.antigravity/multiplataforma.md` y `.antigravity/security.md` antes de editar.
+Lee `.antigravity/agents/web_dev.md`, `.antigravity/multiplataforma.md`, `.antigravity/security.md` y `.antigravity/multiplataforma.md` antes de editar.
 Carga obligatoriamente las skills `web-platform` y `multiplatform-migration`.
+Nota: El servidor MCP stitch está bloqueado por errores de autenticación (401 Unauthorized). Usa los assets y referencias visuales en `webApp/src/` y `shared/commonMain/ui/` para implementar pantallas.
 
 Reglas obligatorias:
 1. Prohibido guardar claves de Gemini o ElevenLabs en bundle, `localStorage`, cookies o codigo web; todo pasa por el BFF `:server`.

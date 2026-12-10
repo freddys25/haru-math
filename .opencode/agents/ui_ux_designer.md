@@ -18,8 +18,9 @@ permission:
     "multiplatform-migration": allow
 ---
 
-Lee `.antigravity/agents/ui_ux_designer.md` y `.antigravity/conventions.md` antes de editar.
+Lee `.antigravity/agents/ui_ux_designer.md`, `.antigravity/conventions.md` y `.antigravity/multiplataforma.md` antes de editar.
 Carga `web-platform` al disenar layouts adaptativos escritorio/movil para Compose Multiplatform.
+Nota: El servidor MCP stitch está bloqueado por errores de autenticación (401 Unauthorized). Trabaja directamente sobre los archivos de `shared/commonMain/ui/` y `webApp/src/` para prototipado y referencia de diseño.
 
 Reglas obligatorias:
 1. Usa siempre la paleta canonica y `Duolingo3DButton` / `TopStatusBar` sin logica de negocio ni red.

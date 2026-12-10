@@ -11,6 +11,8 @@ App Android nativa (Kotlin + Jetpack Compose) de matemáticas infantil. Sin Goog
 ## Estado actual
 Proyecto en fase F1 (línea base consolidada KMP). Módulo `:shared` como núcleo Multiplatform, `:app` consumidor, `:webApp` con primer corte visual Compose Multiplatform (pantalla raiz que consume `MapViewModel` y se monta con `ComposeViewport`) y `:server` BFF Ktor. Compilación, pruebas unitarias y render en navegador en verde. La UI completa y la PWA pertenecen a F3/F4 tras la ratificación de ADR-0002.
 
+Nota: El servidor MCP stitch está bloqueado por errores de autenticación (401 Unauthorized). Todas las referencias a herramientas `stitch_*` han sido removidas. El flujo de trabajo de diseño UI se delega a `@ui_ux_designer` para que trabaje directamente con los archivos de `shared/commonMain/ui/` y `webApp/src/`.
+
 ## Módulos Gradle
 
 | Módulo | Responsabilidad |
