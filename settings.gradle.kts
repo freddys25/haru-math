@@ -17,7 +17,7 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "HaruMath"
-include(":app")
+include(":androidApp")
 include(":server")
 include(":webApp")
 include(":shared")
