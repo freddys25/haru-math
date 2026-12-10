@@ -49,15 +49,15 @@ fun DrawScope.drawApple(center: Offset, radius: Float, color: Color = HaruCoral)
         radius = radius * 0.42f,
         center = center.copy(x = center.x - radius * 0.35f, y = center.y - radius * 0.28f),
     )
-    val stem = Path().apply {
+            val stem = Path().apply {
         moveTo(center.x, center.y - radius * 0.85f)
-        quadraticBezierTo(center.x + radius * 0.1f, center.y - radius * 1.3f, center.x + radius * 0.35f, center.y - radius * 1.35f)
+        quadraticTo(center.x + radius * 0.1f, center.y - radius * 1.3f, center.x + radius * 0.35f, center.y - radius * 1.35f)
     }
     drawPath(stem, Color(0xFF7B4B2A), style = Stroke(radius * 0.16f))
     val leaf = Path().apply {
         moveTo(center.x + radius * 0.05f, center.y - radius * 1.1f)
-        quadraticBezierTo(center.x + radius * 0.5f, center.y - radius * 1.6f, center.x + radius * 0.75f, center.y - radius * 1.05f)
-        quadraticBezierTo(center.x + radius * 0.4f, center.y - radius * 0.95f, center.x + radius * 0.05f, center.y - radius * 1.1f)
+        quadraticTo(center.x + radius * 0.5f, center.y - radius * 1.6f, center.x + radius * 0.75f, center.y - radius * 1.05f)
+        quadraticTo(center.x + radius * 0.4f, center.y - radius * 0.95f, center.x + radius * 0.05f, center.y - radius * 1.1f)
     }
     drawPath(leaf, HaruGreen)
 }
@@ -133,7 +133,7 @@ fun DrawScope.drawFlask(center: Offset, radius: Float, color: Color = HaruBlue) 
     val body = Path().apply {
         moveTo(center.x - neckWidth / 2f, center.y - radius * 0.1f)
         lineTo(center.x - radius * 0.8f, center.y + radius * 0.75f)
-        quadraticBezierTo(center.x, center.y + radius * 1.05f, center.x + radius * 0.8f, center.y + radius * 0.75f)
+        quadraticTo(center.x, center.y + radius * 1.05f, center.x + radius * 0.8f, center.y + radius * 0.75f)
         lineTo(center.x + neckWidth / 2f, center.y - radius * 0.1f)
         close()
     }

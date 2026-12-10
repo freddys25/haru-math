@@ -4,6 +4,7 @@ import android.content.IntentFilter
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
 import androidx.core.content.ContextCompat
 import com.haru.math.debug.DebugTestReceiver
 import com.haru.math.state.AppContainer
@@ -17,7 +18,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        container = AppContainer(this)
+        container = AppContainer(this, this::lifecycleScope)
         registerDebugReceiver()
         setContent {
             HaruTheme {

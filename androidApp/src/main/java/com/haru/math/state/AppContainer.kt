@@ -1,6 +1,17 @@
 package com.haru.math.state
 
 import android.content.Context
+import androidx.lifecycle.lifecycleScope
+import com.haru.math.presentation.MapViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import java.util.concurrent.atomic.AtomicReference
 import android.os.SystemClock
 import android.util.Log
 import com.haru.math.BuildConfig
@@ -18,18 +29,9 @@ import com.haru.math.domain.tutor.HaruEmotion
 import com.haru.math.domain.tutor.HaruPromptBuilder
 import com.haru.math.domain.tutor.TutorContext
 import com.haru.math.graphics.InkRecognizers
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeout
-import java.util.concurrent.atomic.AtomicReference
 
 /** Compose manual de dependencias: sin Hilt, sin Koin, sin servicios de Google. */
-class AppContainer(context: Context) {
+class AppContainer(context: Context, private val lifecycleScope: (() -> CoroutineScope)? = null) {
 
     private val appContext = context.applicationContext
     private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -83,7 +85,12 @@ class AppContainer(context: Context) {
         avatar = avatarController,
         voiceError = voiceError,
     )
-    val mapViewModel = MapViewModel(curriculum, progress, settings.isDeveloperUnlockEnabled)
+    val mapViewModel = MapViewModel(
+        curriculum = curriculum,
+        progress = progress,
+        developerUnlock = settings.isDeveloperUnlockEnabled,
+        scope = appScope // Usa el alcance de aplicación para shared ViewModel
+    )
     val exerciseViewModel = ExerciseViewModel(
         curriculum = curriculum,
         math = math,

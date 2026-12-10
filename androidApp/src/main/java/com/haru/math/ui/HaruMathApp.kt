@@ -24,6 +24,7 @@ import com.haru.math.debug.DebugCommand
 import com.haru.math.debug.DebugTestBridge
 import com.haru.math.domain.curriculum.CurriculumNode
 import com.haru.math.domain.curriculum.LevelId
+import com.haru.math.presentation.MapViewModel
 import com.haru.math.state.AppContainer
 import com.haru.math.ui.avatar.HaruAvatarCornerWidget
 import com.haru.math.ui.avatar.HaruInteractionState
@@ -54,7 +55,7 @@ fun HaruMathApp(container: AppContainer) {
         mutableStateOf<Screen>(if (configured) Screen.Map else Screen.Onboarding)
     }
 
-    val completedCount = container.mapViewModel.state.completed.size
+    val completedCount = container.mapViewModel.state.value.completed.size
     val stars = completedCount * 3
     val streak = 1 + completedCount / 5
 

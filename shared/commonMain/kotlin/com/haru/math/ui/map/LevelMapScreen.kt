@@ -18,11 +18,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.AlertDialog
-import androidx.compose.material.MaterialTheme
-import androidx.compose.material.Text
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -48,12 +49,12 @@ import com.haru.math.graphics.drawChest
 import com.haru.math.graphics.drawCrown
 import com.haru.math.graphics.drawFlask
 import com.haru.math.ui.graphics.drawStar
-import com.haru.math.state.MapViewModel
-import com.haru.math.state.NodeVisualState
+import com.haru.math.presentation.MapViewModel
+import com.haru.math.presentation.NodeVisualState
 import com.haru.math.ui.components.Duolingo3DButton
 import com.haru.math.ui.components.TopStatusBar
 
-/** Mapa vertical sinuoso estilo Duolingo, con cinco unidades y 24 nodos. */
+/** Mapa vertical sinuoso estilo Duolingo, con cinco unidades y 50 nodos. */
 @Composable
 fun LevelMapScreen(
     viewModel: MapViewModel,
@@ -63,7 +64,7 @@ fun LevelMapScreen(
     stars: Int = 0,
 ) {
     var guideUnit by remember { mutableStateOf<CurriculumUnit?>(null) }
-    val state = viewModel.state
+    val state by viewModel.state.collectAsState()
 
     Box(Modifier.background(HaruBackground)) {
         LazyColumn(
@@ -127,7 +128,7 @@ fun LevelMapScreen(
             AlertDialog(
                 onDismissRequest = { guideUnit = null },
                 shape = RoundedCornerShape(24.dp),
-                backgroundColor = HaruCard,
+                containerColor = HaruCard,
                 title = { Text("Guía rápida · Unidad ${unit.theme.index}") },
                 text = {
                     Column {
@@ -199,10 +200,11 @@ private fun NodeRow(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val pulse by rememberInfiniteTransition().animateFloat(
+    val pulse by rememberInfiniteTransition(label = "nodePulse").animateFloat(
         initialValue = 1f,
         targetValue = 1.12f,
         animationSpec = infiniteRepeatable(tween(850), RepeatMode.Reverse),
+        label = "nodePulse"
     )
 
     Box(
@@ -219,7 +221,7 @@ private fun NodeRow(
             drawPath(
                 Path().apply {
                     moveTo(start.x, start.y)
-                    quadraticBezierTo(control.x, control.y, end.x, end.y)
+                    quadraticTo(control.x, control.y, end.x, end.y)
                 },
                 HaruMuted,
                 style = Stroke(14f),
