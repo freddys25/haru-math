@@ -25,16 +25,16 @@ private const val PI = kotlin.math.PI
 fun DrawScope.drawFlame(center: Offset, radius: Float) {
     val outer = Path().apply {
         moveTo(center.x, center.y - radius)
-        quadraticTo(center.x + radius * 0.85f, center.y - radius * 0.1f, center.x + radius * 0.45f, center.y + radius * 0.75f)
-        quadraticTo(center.x, center.y + radius, center.x - radius * 0.45f, center.y + radius * 0.75f)
-        quadraticTo(center.x - radius * 0.85f, center.y - radius * 0.1f, center.x, center.y - radius)
+        quadraticBezierTo(center.x + radius * 0.85f, center.y - radius * 0.1f, center.x + radius * 0.45f, center.y + radius * 0.75f)
+        quadraticBezierTo(center.x, center.y + radius, center.x - radius * 0.45f, center.y + radius * 0.75f)
+        quadraticBezierTo(center.x - radius * 0.85f, center.y - radius * 0.1f, center.x, center.y - radius)
         close()
     }
     drawPath(outer, HaruOrange)
     val inner = Path().apply {
         moveTo(center.x, center.y - radius * 0.35f)
-        quadraticTo(center.x + radius * 0.4f, center.y + radius * 0.1f, center.x, center.y + radius * 0.6f)
-        quadraticTo(center.x - radius * 0.4f, center.y + radius * 0.1f, center.x, center.y - radius * 0.35f)
+        quadraticBezierTo(center.x + radius * 0.4f, center.y + radius * 0.1f, center.x, center.y + radius * 0.6f)
+        quadraticBezierTo(center.x - radius * 0.4f, center.y + radius * 0.1f, center.x, center.y - radius * 0.35f)
         close()
     }
     drawPath(inner, HaruYellow)

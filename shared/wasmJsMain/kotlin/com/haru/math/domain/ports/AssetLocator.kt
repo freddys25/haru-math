@@ -8,10 +8,32 @@ import io.ktor.client.request.get
 import io.ktor.http.isSuccess
 
 /**
+ * Representacion de Uint8Array de JavaScript para Kotlin/Wasm.
+ */
+external class Uint8Array : JsAny {
+    val length: Int
+    fun get(index: Int): Byte
+}
+
+/**
+ * Convierte un Uint8Array de JavaScript a un ByteArray de Kotlin.
+ */
+fun Uint8Array.convertToByteArray(): ByteArray {
+    val length = this.length
+    val byteArray = ByteArray(length)
+    for (i in 0 until length) {
+        byteArray[i] = this.get(i)
+    }
+    return byteArray
+}
+
+/**
  * Implementacion wasmJs de AssetLocator.
  *
  * Usa un HttpClient(Js) compartido con timeouts explicitos. El cliente se crea
  * de forma perezosa y no se cierra para permitir llamadas posteriores.
+ * Las respuestas binarias se convierten de Uint8Array a ByteArray mediante
+ * convertToByteArray extension.
  */
 actual object AssetLocator {
 
@@ -36,7 +58,8 @@ actual object AssetLocator {
             if (!response.status.isSuccess()) {
                 IOResult.Error("HTTP ${response.status.value} al descargar: $url")
             } else {
-                IOResult.Success(response.body<ByteArray>())
+                val jsBytes = response.body<Uint8Array>()
+                IOResult.Success(jsBytes.convertToByteArray())
             }
         } catch (error: Throwable) {
             IOResult.Error(error.message ?: "Error desconocido al descargar: $url")

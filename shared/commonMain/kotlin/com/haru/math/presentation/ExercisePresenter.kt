@@ -1,6 +1,7 @@
 package com.haru.math.presentation
 
 import com.haru.math.domain.curriculum.CurriculumRepository
+import com.haru.math.domain.tutor.TutorUiAction
 import com.haru.math.domain.curriculum.LevelId
 import com.haru.math.domain.curriculum.NodeType
 import com.haru.math.domain.math.EvaluationResult
@@ -585,5 +586,10 @@ class ExercisePresenter(
     private fun withSign(value: String, negative: Boolean): String {
         val base = value.trimStart('-')
         return if (negative && base.isNotBlank()) "-$base" else base
+    }
+
+    /** Devuelve la accion de UI solicitada por el tutor actual, o NINGUNA si no hay tutorReply. */
+    fun getTutorUiAction(): TutorUiAction {
+        return _uiState.value.tutorReply?.socratic?.accionUi ?: TutorUiAction.NINGUNA
     }
 }
