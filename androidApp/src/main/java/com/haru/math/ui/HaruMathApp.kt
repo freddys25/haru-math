@@ -30,6 +30,7 @@ import com.haru.math.ui.avatar.HaruAvatarCornerWidget
 import com.haru.math.ui.avatar.HaruInteractionState
 import kotlinx.coroutines.launch
 import com.haru.math.ui.components.ParentalSettingsDialog
+import com.haru.math.ui.exercise.ExerciseScreen
 import com.haru.math.ui.lab.ContextualLabSheet
 import com.haru.math.ui.map.LevelMapScreen
 import com.haru.math.ui.onboarding.OnboardingScreen
@@ -193,7 +194,7 @@ fun HaruMathApp(container: AppContainer) {
             )
 
             is Screen.Exercise -> LessonScreen(
-                viewModel = container.exerciseViewModel,
+                presenter = container.exerciseViewModel.presenter,
                 levelIdRaw = current.levelId,
                 streak = streak,
                 stars = stars,
@@ -203,6 +204,14 @@ fun HaruMathApp(container: AppContainer) {
                     val unit = current.levelId.substringBefore(".").toIntOrNull() ?: 1
                     container.labViewModel.load(unit)
                     screen = Screen.Lab(unit, current)
+                },
+                exerciseStage = { _, onObjectTapped, onStageElementTapped, stageOpenLab ->
+                    ExerciseScreen(
+                        viewModel = container.exerciseViewModel,
+                        onOpenLab = stageOpenLab,
+                        onObjectTapped = onObjectTapped,
+                        onStageElementTapped = onStageElementTapped,
+                    )
                 },
             )
 

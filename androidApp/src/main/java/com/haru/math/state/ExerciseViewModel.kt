@@ -39,7 +39,12 @@ class ExerciseViewModel(
     var state by mutableStateOf(ExerciseUiState())
         private set
 
-    private val presenter = ExercisePresenter(
+    /**
+     * Presentador multiplataforma compartido. Se expone para que la UI comun de
+     * `:shared` (por ejemplo `LessonScreen`) consuma la misma instancia sin
+     * duplicar estado ni logica entre Android y Web.
+     */
+    val presenter = ExercisePresenter(
         curriculum = curriculum,
         math = math,
         tutor = tutor,
