@@ -57,6 +57,8 @@ class OnboardingViewModel(
         override suspend fun getOnboardingInfantil(): Pair<String, Int?> = Pair(settings.onboardingInfantilNombre(), settings.onboardingInfantilEdad())
         override fun isOnboardingInfantilComplete(): Boolean = settings.isOnboardingInfantilCompleto()
         override suspend fun setPin(pin: String) { settings.setPin(pin) }
+        override fun isPinConfigured(): Boolean = settings.snapshot().pinConfigured
+        override fun isOnboardingComplete(): Boolean = settings.snapshot().onboardingComplete
         override suspend fun testGeminiConnection(apiKey: String): String {
             return gemini?.askDebug(
                 com.haru.math.domain.tutor.TutorContext(
@@ -74,7 +76,7 @@ class OnboardingViewModel(
                     respuesta_aceptada = true,
                     andamiaje = "",
                 )
-            )?.reply?.text ?: "Hola, ¡bienvenido a Haru Math!"
+            )?.reply?.text ?: "Hola, bienvenido a Haru Math"
         }
         override suspend fun fetchElevenLabsVoices(apiKey: String): List<String> {
             return voiceCatalog?.fetch(apiKey)?.map { it.name } ?: emptyList()
@@ -132,6 +134,10 @@ class OnboardingViewModel(
     fun onPin(value: String) = presenter.onPin(value)
 
     fun savePin() = presenter.savePin()
+
+    suspend fun createPin(pin: String): Boolean = presenter.createPin(pin)
+
+    suspend fun verifyPinAsync(pin: String): Boolean = settings.verifyPinAsync(pin)
 
     fun setDeveloperUnlockEnabled(enabled: Boolean) = presenter.setDeveloperUnlockEnabled(enabled)
 }

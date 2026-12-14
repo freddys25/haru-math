@@ -22,7 +22,12 @@ fun DrawScope.drawStar(center: Offset, radius: Float, color: Color = HaruYellow)
 private const val PI = kotlin.math.PI
 
 /** Llama naranja de la barra de racha. */
-fun DrawScope.drawFlame(center: Offset, radius: Float) {
+fun DrawScope.drawFlame(
+    center: Offset,
+    radius: Float,
+    outerColor: Color = HaruOrange,
+    innerColor: Color = HaruYellow,
+) {
     val outer = Path().apply {
         moveTo(center.x, center.y - radius)
         quadraticBezierTo(center.x + radius * 0.85f, center.y - radius * 0.1f, center.x + radius * 0.45f, center.y + radius * 0.75f)
@@ -30,12 +35,12 @@ fun DrawScope.drawFlame(center: Offset, radius: Float) {
         quadraticBezierTo(center.x - radius * 0.85f, center.y - radius * 0.1f, center.x, center.y - radius)
         close()
     }
-    drawPath(outer, HaruOrange)
+    drawPath(outer, outerColor)
     val inner = Path().apply {
         moveTo(center.x, center.y - radius * 0.35f)
         quadraticBezierTo(center.x + radius * 0.4f, center.y + radius * 0.1f, center.x, center.y + radius * 0.6f)
         quadraticBezierTo(center.x - radius * 0.4f, center.y + radius * 0.1f, center.x, center.y - radius * 0.35f)
         close()
     }
-    drawPath(inner, HaruYellow)
+    drawPath(inner, innerColor)
 }

@@ -1,0 +1,37 @@
+﻿# Auditoria de seguridad F3 y backlog
+
+- Fecha: 2026-12-11
+- Alcance: auditoria sobre commits locales `4484a34`, `9f08cd4` y `2fbbd85` (F1/F3 consolidacion, QA y correccion de compilacion), segun dictamen de `@security_engineer`.
+- Dictamen: APROBADO CON OBSERVACIONES.
+- Publicacion: VETO DE PUBLICACION hasta resolver S-01, S-02 y S-03. Existe ademas un bloqueo de calidad operativo (S-09).
+
+## Backlog de hallazgos
+
+| ID | Severidad | Hallazgo | Evidencia (archivo:linea) | Propietario | Criterio de aceptacion | Estado |
+| --- | --- | --- | --- | --- | --- | --- |
+| S-01 | P1 | Claves de `local.properties` se inyectan en `BuildConfig` desde `defaultConfig` y el release no ofusca (`isMinifyEnabled = false`), por lo que son extraibles del APK release. | `androidApp/build.gradle.kts:57-59`, `androidApp/build.gradle.kts:75`; `androidApp/src/main/java/com/haru/math/data/settings/ParentalSettingsStore.kt:86-92` | `@android_dev` + `@security_engineer` | El APK release no contiene claves de proveedor en `BuildConfig` ni en recursos; las claves se capturan en tiempo de ejecucion o por canal seguro de backend; ofuscacion/minificacion evaluada y configurada para release. | ABIERTO |
+| S-02 | P1 | El hash de PIN en web usa SHA-256 de una sola pasada (sal + PIN), insuficiente para un PIN de 4 digitos. | `shared/wasmJsMain/kotlin/com/haru/math/domain/security/PinHasher.kt:19-23` | `@multiplatform_engineer` + `@security_engineer` | El PIN web se deriva con PBKDF2 (u otro KDF resistente) con parametros documentados, sal aleatoria y verificacion compatible; se migra o invalida de forma segura el formato anterior. | ABIERTO |
+| S-03 | P1 | Sin PIN configurado, los ajustes parentales se abren sin autenticacion y permiten habilitar el modo QA. | `androidApp/src/main/java/com/haru/math/ui/components/ParentalSettingsDialog.kt:36`; `androidApp/src/main/java/com/haru/math/ui/onboarding/OnboardingScreen.kt:236`; `androidApp/src/main/java/com/haru/math/data/settings/ParentalSettingsStore.kt:211-213` | `@android_dev` + `@security_engineer` | Sin PIN configurado, la UI exige crear un PIN antes de exponer ajustes parentales o el desbloqueo QA; no existe ruta de activacion de QA sin autenticacion parental efectiva. | ABIERTO |
+| S-04 | P2 | El cliente directo de proveedor Gemini en `commonMain` se compila para Wasm y expone una via de llamada directa desde cliente. | `shared/commonMain/kotlin/com/haru/math/data/tutor/GeminiTutorClient.kt:189`, `shared/commonMain/kotlin/com/haru/math/data/tutor/GeminiTutorClient.kt:204`, `shared/commonMain/kotlin/com/haru/math/data/tutor/GeminiTutorClient.kt:208` | `@ai_voice_engineer` + `@backend_bff_engineer` | El cliente web no contiene ni usa llamadas directas a proveedores; el acceso a Gemini pasa por BFF con contrato socratico; el codigo comun no filtra endpoints/credenciales de proveedor al target web. | ABIERTO |
+| S-05 | P2 | Android sigue llamando a proveedores con clave en el dispositivo (Gemini y ElevenLabs). | `androidApp/src/main/java/com/haru/math/data/voice/ElevenLabsTtsClient.kt:75`, `androidApp/src/main/java/com/haru/math/data/voice/ElevenLabsTtsClient.kt:81`, `androidApp/src/main/java/com/haru/math/data/voice/ElevenLabsTtsClient.kt:137`; `androidApp/src/main/java/com/haru/math/state/AppContainer.kt:45` | `@ai_voice_engineer` + `@backend_bff_engineer` | Las claves de Gemini/ElevenLabs no se usan desde el cliente Android para llamadas directas en builds de distribucion; las solicitudes pasan por BFF autenticado o un mecanismo equivalente aprobado por seguridad. | ABIERTO |
+| S-06 | P2 | La cuota del BFF confia en `X-Forwarded-For` y no aplica limite de tamano de cuerpo antes de `call.receive`. | `server/src/main/kotlin/com/haru/math/server/Plugins.kt:56-60`; `server/src/main/kotlin/com/haru/math/server/Routing.kt:269`, `server/src/main/kotlin/com/haru/math/server/Routing.kt:355` | `@backend_bff_engineer` | El rate limit usa una fuente de IP confiable segun topologia (proxy confiable o `remoteHost`) y el servidor rechaza cuerpos sobredimensionados antes de procesarlos, con limites documentados y pruebas. | ABIERTO |
+| S-07 | P2 | La CSP web permite `connect-src http://localhost:8080` y el BFF no fuerza TLS/HSTS. | `webApp/src/wasmJsMain/resources/index.html:9`; `server/src/main/kotlin/com/haru/math/server/Application.kt:8-11` | `@web_dev` + `@backend_bff_engineer` + `@devops_engineer` | La CSP de produccion restringe `connect-src` al origen HTTPS del BFF; el BFF se sirve por TLS y publica HSTS en despliegue productivo; la configuracion de desarrollo queda separada. | ABIERTO |
+| S-08 | P3 | `DebugLog` en web imprime siempre, incluso en rutas de produccion. | `shared/wasmJsMain/kotlin/com/haru/math/presentation/DebugLogger.kt:9-21` | `@multiplatform_engineer` | Los logs web de depuracion quedan deshabilitados o condicionados por bandera de build/entorno; no se exponen mensajes internos en consola en produccion. | ABIERTO |
+| S-09 | P3 | Archivo `Uint8Array.kt` duplicado en wasmJs, sin `package`, codigo muerto y no versionado; no debe commitearse. | `shared/wasmJsMain/kotlin/com/haru/math/domain/ports/Uint8Array.kt:1-16`; `shared/wasmJsMain/kotlin/com/haru/math/domain/ports/AssetLocator.kt:13-28` | `@multiplatform_engineer` | El archivo huerfano se elimina o se consolida en `AssetLocator.kt` dentro de `com.haru.math.domain.ports`; no quedan declaraciones duplicadas ni archivos `.kt` de produccion sin seguimiento. | ABIERTO |
+| S-10 | P3 | El historial conserva dos reportes QA con endpoint ADB de LAN; sin claves ni PII del menor. No reescribir historial. | Historial Git (reportes QA previos, referencia documental de seguridad) | `@devops_engineer` + `@security_engineer` | Se confirma que no hay secretos/PII; no se reescribe historial; los reportes nuevos evitan endpoints locales y datos sensibles. | ABIERTO |
+| S-11 | P3 | La clave AES-GCM del `SecureStore` web vive en el mismo origen que el dato cifrado; la proteccion frente a XSS o acceso local es menor que en Android Keystore. | `shared/wasmJsMain/kotlin/com/haru/math/domain/ports/SecureStore.kt:33-34`, `shared/wasmJsMain/kotlin/com/haru/math/domain/ports/SecureStore.kt:82-92` | `@security_engineer` + `@web_dev` | La limitacion queda documentada en arquitectura/seguridad de producto; el diseno web evita depender de esta capa para secretos de proveedor y aplica mitigaciones (CSP estricta, sin secretos de servidor en cliente). | ABIERTO |
+
+## Controles verificados sin correccion requerida
+
+- `android:allowBackup="false"` en manifiesto de aplicacion.
+- Una sola actividad exportada (`MainActivity`); sin otros componentes exportados en release.
+- Receptor de debug limitado a variante debug, con permiso de firma (`androidApp/src/debug/AndroidManifest.xml`), fuera del manifiesto de release.
+- Cero dependencias Google Play Services en `releaseRuntimeClasspath`.
+- CORS del BFF con lista blanca por entorno (sin `*`).
+- Claves del BFF leidas desde variables de entorno (`server/src/main/kotlin/com/haru/math/server/Secrets.kt`).
+- Sin secretos hardcodeados en `commonMain` ni en el bundle web verificado por esta auditoria.
+
+## Notas
+
+- Este backlog no autoriza cambios de codigo por si mismo; cada correccion debe pasar por el propietario asignado, QA y seguridad.
+- La deuda historica sobre receptor de debug en manifiesto principal fue mitigada en la variante actual (debug manifest separado). La gobernanza en `.antigravity/security.md` debe actualizarse por el rol correspondiente (fuera del alcance de esta entrega documental).

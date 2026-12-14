@@ -6,9 +6,17 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.AlertDialog
+import androidx.compose.material.LinearProgressIndicator
+import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -18,6 +26,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.haru.math.BuildConfig
 import com.haru.math.debug.DebugCommand
@@ -29,13 +38,22 @@ import com.haru.math.state.AppContainer
 import com.haru.math.ui.avatar.HaruAvatarCornerWidget
 import com.haru.math.ui.avatar.HaruInteractionState
 import kotlinx.coroutines.launch
+import com.haru.math.ui.components.Duolingo3DButton
 import com.haru.math.ui.components.ParentalSettingsDialog
+import com.haru.math.ui.graphics.HaruCoral
+import com.haru.math.ui.graphics.HaruGreen
+import com.haru.math.ui.graphics.HaruOrange
 import com.haru.math.ui.exercise.ExerciseScreen
 import com.haru.math.ui.lab.ContextualLabSheet
 import com.haru.math.ui.map.LevelMapScreen
 import com.haru.math.ui.onboarding.OnboardingScreen
 import com.haru.math.ui.screens.LessonScreen
 import com.haru.math.ui.qaTag
+import com.haru.math.update.AppUpdateChecker
+import com.haru.math.update.AppUpdateManifest
+import com.haru.math.update.ApkDownloaderInstaller
+import com.haru.math.update.InstallResult
+import com.haru.math.update.UpdateResult
 
 private const val QA_TAG = "HaruDebug"
 
@@ -70,6 +88,28 @@ fun HaruMathApp(container: AppContainer) {
         else -> HaruInteractionState.IDLE
     }
     val appScope = rememberCoroutineScope()
+
+    val updateContext = LocalContext.current.applicationContext
+    val updateChecker = remember { AppUpdateChecker() }
+    val updateInstaller = remember(updateContext) { ApkDownloaderInstaller(updateContext) }
+    val updateProgress by updateInstaller.progress.collectAsState(initial = 0)
+    var pendingUpdate by remember { mutableStateOf<AppUpdateManifest?>(null) }
+    var updateMessage by remember { mutableStateOf<String?>(null) }
+    var downloadingUpdate by remember { mutableStateOf(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            updateChecker.close()
+            updateInstaller.close()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        when (val result = updateChecker.checkForUpdate()) {
+            is UpdateResult.UpdateAvailable -> pendingUpdate = result.manifest
+            else -> Unit
+        }
+    }
 
     fun startDirectVoice() {
         when (screen) {
@@ -247,9 +287,7 @@ fun HaruMathApp(container: AppContainer) {
 
         if (showSettings) {
             ParentalSettingsDialog(
-                hasPin = parentalSnapshot.pinConfigured,
                 viewModel = container.onboardingViewModel,
-                onVerifyPin = container.settings::verifyPin,
                 onDismiss = { showSettings = false },
                 levels = container.curriculum.getAllLevels(),
                 onOpenLevel = { levelNumber ->
@@ -259,6 +297,82 @@ fun HaruMathApp(container: AppContainer) {
                         loadedExercise = raw
                         screen = Screen.Exercise(raw)
                         showSettings = false
+                    }
+                },
+            )
+        }
+
+        val activeUpdate = pendingUpdate
+        if (activeUpdate != null) {
+            AlertDialog(
+                onDismissRequest = {
+                    if (!activeUpdate.forceUpdate && !downloadingUpdate) pendingUpdate = null
+                },
+                title = { Text("Hay una actualizacion disponible") },
+                text = {
+                    Column {
+                        Text(
+                            text = activeUpdate.releaseNotes.ifBlank {
+                                "Se mejoraron detalles de la aplicacion."
+                            },
+                        )
+                        if (downloadingUpdate) {
+                            Spacer(Modifier.height(12.dp))
+                            LinearProgressIndicator(
+                                progress = updateProgress / 100f,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Spacer(Modifier.height(6.dp))
+                            Text("Descargando actualizacion: $updateProgress%")
+                        }
+                        val message = updateMessage
+                        if (message != null) {
+                            Spacer(Modifier.height(12.dp))
+                            Text(text = message, color = HaruCoral)
+                        }
+                    }
+                },
+                confirmButton = {
+                    Duolingo3DButton(
+                        text = "Actualizar",
+                        onClick = {
+                            if (!downloadingUpdate) {
+                                downloadingUpdate = true
+                                updateMessage = null
+                                appScope.launch {
+                                    when (val result = updateInstaller.downloadAndInstall(activeUpdate)) {
+                                        InstallResult.Installed -> {
+                                            pendingUpdate = null
+                                            updateMessage = null
+                                        }
+                                        InstallResult.NeedsPermission -> {
+                                            updateMessage = "Permite instalar aplicaciones desconocidas en los ajustes del sistema y vuelve a intentarlo."
+                                        }
+                                        InstallResult.HashMismatch -> {
+                                            updateMessage = "No se pudo verificar el archivo. La instalacion se cancelo por seguridad."
+                                        }
+                                        is InstallResult.Failed -> updateMessage = result.message
+                                    }
+                                    downloadingUpdate = false
+                                }
+                            }
+                        },
+                        enabled = !downloadingUpdate,
+                        color = HaruGreen,
+                        height = 48.dp,
+                        fontSize = 15,
+                    )
+                },
+                dismissButton = {
+                    if (!activeUpdate.forceUpdate) {
+                        Duolingo3DButton(
+                            text = "Ahora no",
+                            onClick = { pendingUpdate = null },
+                            enabled = !downloadingUpdate,
+                            color = HaruOrange,
+                            height = 48.dp,
+                            fontSize = 15,
+                        )
                     }
                 },
             )

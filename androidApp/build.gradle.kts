@@ -9,8 +9,8 @@ plugins {
 
 /**
  * Reconocimiento de tinta opcional. Ambos son false por defecto para que el APK
- * normal no incluya Google Play Services. Actívalos solo con -PenableMlKitInk=true
- * o -PenableTfliteInk=true desde la línea de comandos.
+ * normal no incluya Google Play Services. ActÃ­valos solo con -PenableMlKitInk=true
+ * o -PenableTfliteInk=true desde la lÃ­nea de comandos.
  */
 val enableMlKitInk = providers.gradleProperty("enableMlKitInk").map(String::toBoolean).getOrElse(false)
 val enableTfliteInk = providers.gradleProperty("enableTfliteInk").map(String::toBoolean).getOrElse(false)
@@ -54,10 +54,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("Boolean", "ENABLE_MLKIT_INK", enableMlKitInk.toString())
         buildConfigField("Boolean", "ENABLE_TFLITE_INK", enableTfliteInk.toString())
-        buildConfigField("String", "DEFAULT_GEMINI_API_KEY", androidString(localProperty("HARU_GEMINI_API_KEY")))
-        buildConfigField("String", "DEFAULT_ELEVENLABS_API_KEY", androidString(localProperty("HARU_ELEVENLABS_API_KEY")))
-        buildConfigField("String", "DEFAULT_ELEVENLABS_VOICE_ID", androidString(localProperty("HARU_ELEVENLABS_VOICE_ID")))
-    }
+        }
 
     signingConfigs {
         if (hasReleaseSigning) {
@@ -71,8 +68,18 @@ android {
     }
 
     buildTypes {
+        debug {
+            buildConfigField("String", "DEBUG_GEMINI_API_KEY", androidString(localProperty("HARU_GEMINI_API_KEY")))
+            buildConfigField("String", "DEBUG_ELEVENLABS_API_KEY", androidString(localProperty("HARU_ELEVENLABS_API_KEY")))
+            buildConfigField("String", "DEFAULT_ELEVENLABS_VOICE_ID", androidString(localProperty("HARU_ELEVENLABS_VOICE_ID")))
+        }
         release {
-            isMinifyEnabled = false
+            // El release jamas lee local.properties: los tres campos existen vacios
+            // para que ParentalSettingsStore compile sin embeber claves en el APK.
+            buildConfigField("String", "DEBUG_GEMINI_API_KEY", "\"\"")
+            buildConfigField("String", "DEBUG_ELEVENLABS_API_KEY", "\"\"")
+            buildConfigField("String", "DEFAULT_ELEVENLABS_VOICE_ID", "\"\"")
+            isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
@@ -123,6 +130,9 @@ dependencies {
     // Ktor Client: lo expone el constructor publico de los clientes de :shared.
     // No es una dependencia nueva de red; :shared ya lo usa por dentro.
     implementation(libs.ktor.client.core)
+    implementation(libs.ktor.client.android)
+    implementation(libs.ktor.client.content.negotiation)
+    implementation(libs.ktor.serialization.kotlinx.json)
     implementation(project(":shared"))
 
     // Reconocimiento de voz offline. No depende de Google Play Services.

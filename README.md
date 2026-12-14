@@ -39,6 +39,8 @@ Nota: El servidor MCP stitch está bloqueado por errores de autenticación (401 
 ```bash
 # Matriz actual (F1 con :shared consumido por :app + :webApp + :server)
 ./gradlew :shared:allTests :app:testDebugUnitTest :app:assembleDebug :webApp:compileKotlinWasmJs :server:test
+# Complementaria (F3, host Android): :androidApp:testDebugUnitTest
+./gradlew :androidApp:testDebugUnitTest
 ```
 
 APK debug: `app/build/outputs/apk/debug/app-debug.apk` (62.3 MB).

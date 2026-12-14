@@ -28,6 +28,8 @@ interface OnboardingPort {
     fun isDebug(): Boolean
     fun getVoiceOutput(): VoiceOutput?
     fun getAvatarController(): AvatarController?
+    fun isPinConfigured(): Boolean
+    fun isOnboardingComplete(): Boolean
 }
 
 /**

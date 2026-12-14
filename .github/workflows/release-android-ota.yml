@@ -1,0 +1,99 @@
+name: Release Android OTA
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'Nombre de version (ej: 1.0.1)'
+        required: true
+        default: '1.0.1'
+      force_update:
+        description: 'Forzar actualizacion'
+        required: true
+        type: boolean
+        default: false
+  push:
+    tags:
+      - 'v*'
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Build APK
+        run: |
+          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
+            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > androidApp/release.keystore
+            ./gradlew :androidApp:assembleRelease --no-daemon --console=plain
+          else
+            ./gradlew :androidApp:assembleDebug --no-daemon --console=plain
+          fi
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
+      - name: Locate APK and compute SHA-256
+        id: apk
+        run: |
+          APK_PATH=$(find androidApp/build/outputs/apk -name "*.apk" -type f | head -n 1)
+          if [ -z "$APK_PATH" ]; then
+            echo "No APK found"
+            exit 1
+          fi
+          SHA256=$(sha256sum "$APK_PATH" | awk '{print $1}')
+          echo "path=$APK_PATH" >> "$GITHUB_OUTPUT"
+          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+
+      - name: Generate version.json
+        run: |
+          VERSION_NAME="${{ github.event.inputs.version_name || github.ref_name }}"
+          VERSION_CODE="${{ github.run_number }}"
+          FORCE_UPDATE="${{ github.event.inputs.force_update || 'false' }}"
+          TAG="${VERSION_NAME#v}"
+          APK_NAME=$(basename "${{ steps.apk.outputs.path }}")
+
+          cat > version.json << EOF
+          {
+            "versionCode": $VERSION_CODE,
+            "versionName": "$VERSION_NAME",
+            "apkUrl": "https://github.com/${{ github.repository }}/releases/download/v${TAG}/${APK_NAME}",
+            "sha256": "${{ steps.apk.outputs.sha256 }}",
+            "releaseNotes": "Haru Math $VERSION_NAME",
+            "forceUpdate": $FORCE_UPDATE
+          }
+          EOF
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.event.inputs.version_name || github.ref_name }}
+          files: |
+            ${{ steps.apk.outputs.path }}
+            version.json
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

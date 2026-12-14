@@ -20,6 +20,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -29,6 +33,7 @@ import com.haru.math.ui.graphics.HaruBlue
 import com.haru.math.ui.graphics.HaruGreen
 import com.haru.math.ui.graphics.HaruMuted
 import com.haru.math.ui.qaTag
+import com.haru.math.ui.theme.HaruDimens
 
 /**
  * Boton 3D estilo Duolingo: esquinas muy redondeadas, borde inferior solido de 5.dp
@@ -58,8 +63,9 @@ fun Duolingo3DButton(
     val shape = RoundedCornerShape(cornerRadius)
     val activeColor = if (enabled) color else HaruMuted
     val activeShadow = if (enabled) shadowColor else HaruMuted.copy(alpha = 0.7f)
+    val resolvedHeight = if (height < HaruDimens.TouchTarget) HaruDimens.TouchTarget else height
 
-    Box(modifier.height(height)) {
+    Box(modifier.height(resolvedHeight)) {
         Box(
             Modifier
                 .matchParentSize()
@@ -73,11 +79,17 @@ fun Duolingo3DButton(
                 .offset(y = sink)
                 .clip(shape)
                 .background(activeColor)
+                .semantics {
+                    role = Role.Button
+                    contentDescription = text
+                }
                 .then(if (qaLabel != null) Modifier.qaTag(qaLabel) else Modifier)
                 .clickable(
                     enabled = enabled,
                     interactionSource = interactionSource,
                     indication = null,
+                    onClickLabel = text,
+                    role = Role.Button,
                     onClick = onClick,
                 ),
             contentAlignment = Alignment.Center,

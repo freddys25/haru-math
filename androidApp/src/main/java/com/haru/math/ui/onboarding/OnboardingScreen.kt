@@ -226,34 +226,6 @@ fun OnboardingScreen(
         )
 
         Spacer(Modifier.height(14.dp))
-        Card(
-            shape = RoundedCornerShape(20.dp),
-            elevation = 2.dp,
-            backgroundColor = Color.White,
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Text("PIN parental (opcional)", style = MaterialTheme.typography.h6)
-                Spacer(Modifier.height(6.dp))
-                OutlinedTextField(
-                    value = state.pin,
-                    onValueChange = viewModel::onPin,
-                    label = { Text("PIN de 4 digitos") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                )
-                Spacer(Modifier.height(8.dp))
-                Button(
-                    onClick = viewModel::savePin,
-                    enabled = state.pin.length == 4,
-                    shape = RoundedCornerShape(14.dp),
-                ) {
-                    Text("Guardar PIN")
-                }
-            }
-        }
 
         if (state.message.isNotBlank()) {
             Spacer(Modifier.height(12.dp))

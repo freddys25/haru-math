@@ -31,6 +31,8 @@ data class OnboardingUiState(
     val message: String = "",
     val qaUnlocked: Boolean = false,
     val pin: String = "",
+    val pinConfigured: Boolean = false,
+    val onboardingComplete: Boolean = false,
     val voiceOptions: List<String> = emptyList(),
     val voicesLoading: Boolean = false,
     val voiceTesting: Boolean = false,

@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -22,18 +23,19 @@ import com.haru.math.state.OnboardingViewModel
 import com.haru.math.ui.graphics.HaruBlue
 import com.haru.math.ui.graphics.HaruCard
 import com.haru.math.ui.onboarding.ParentalSettingsScreen
+import kotlinx.coroutines.launch
 
-/** Puerta parental: opcionalmente pide PIN antes de mostrar la configuración completa. */
+/** Puerta parental: crea PIN si no existe, o verifica el PIN existente. */
 @Composable
 fun ParentalSettingsDialog(
-    hasPin: Boolean,
     viewModel: OnboardingViewModel,
-    onVerifyPin: (String) -> Boolean,
     onDismiss: () -> Unit,
     levels: List<LevelSpec>,
     onOpenLevel: (Int) -> Unit,
 ) {
-    var unlocked by remember { mutableStateOf(!hasPin) }
+    val scope = rememberCoroutineScope()
+    val pinConfigured = viewModel.state.pinConfigured
+    var unlocked by remember { mutableStateOf(false) }
     var pin by remember { mutableStateOf("") }
     var pinError by remember { mutableStateOf(false) }
 
@@ -41,11 +43,20 @@ fun ParentalSettingsDialog(
         onDismissRequest = onDismiss,
         shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
         backgroundColor = HaruCard,
-        title = { Text("Ajustes de Haru") },
+        title = {
+            Text(
+                if (unlocked) "Ajustes de Haru"
+                else if (pinConfigured) "Verifica tu PIN"
+                else "Crear PIN parental",
+            )
+        },
         text = {
             if (!unlocked) {
                 Column {
-                    Text("Pide a un adulto el PIN de 4 dígitos.")
+                    Text(
+                        if (pinConfigured) "Pide a un adulto el PIN de 4 digitos."
+                        else "Crea un PIN de 4 digitos para ajustes.",
+                    )
                     Spacer(Modifier.height(10.dp))
                     OutlinedTextField(
                         value = pin,
@@ -59,7 +70,12 @@ fun ParentalSettingsDialog(
                         visualTransformation = PasswordVisualTransformation(),
                         isError = pinError,
                     )
-                    if (pinError) Text("PIN incorrecto", color = Color(0xFFEA2B2B))
+                    if (pinError) {
+                        Text(
+                            if (pinConfigured) "PIN incorrecto" else "PIN invalido o ya existe",
+                            color = Color(0xFFEA2B2B),
+                        )
+                    }
                 }
             } else {
                 ParentalSettingsScreen(
@@ -90,12 +106,26 @@ fun ParentalSettingsDialog(
         confirmButton = {
             if (!unlocked) {
                 Duolingo3DButton(
-                    text = "Desbloquear",
+                    text = if (pinConfigured) "Desbloquear" else "Guardar",
                     onClick = {
-                        if (onVerifyPin(pin)) {
-                            unlocked = true
-                        } else {
+                        if (pin.length != 4) {
                             pinError = true
+                        } else if (pinConfigured) {
+                            scope.launch {
+                                if (viewModel.verifyPinAsync(pin)) {
+                                    unlocked = true
+                                } else {
+                                    pinError = true
+                                }
+                            }
+                        } else {
+                            scope.launch {
+                                if (viewModel.createPin(pin)) {
+                                    unlocked = true
+                                } else {
+                                    pinError = true
+                                }
+                            }
                         }
                     },
                     color = HaruBlue,

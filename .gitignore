@@ -17,3 +17,7 @@ __pycache__/
 .DS_Store
 
 kotlin-js-store/
+
+# Salidas temporales de QA: pueden contener rutas locales absolutas,
+# nombres de usuario del sistema y endpoints ADB del dispositivo de prueba.
+docs/qa/_tmp_*.log

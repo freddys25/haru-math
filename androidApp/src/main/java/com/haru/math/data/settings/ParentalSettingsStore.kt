@@ -1,4 +1,4 @@
-package com.haru.math.data.settings
+﻿package com.haru.math.data.settings
 
 import android.content.Context
 import android.content.SharedPreferences
@@ -9,9 +9,11 @@ import com.haru.math.data.security.CryptoBox
 import com.haru.math.data.voice.ElevenLabsDefaults
 import com.haru.math.data.voice.VoiceMode
 import com.haru.math.domain.security.PinHasher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
 
 data class ParentalSettingsSnapshot(
     val geminiApiKey: String,
@@ -25,6 +27,7 @@ data class ParentalSettingsSnapshot(
     val onboardingInfantilEdad: Int?,
     val onboardingInfantilCompleto: Boolean,
 )
+
 
 /** Configuracion cifrada; las claves se leen en cada peticion de red. */
 class ParentalSettingsStore(context: Context) {
@@ -84,11 +87,11 @@ class ParentalSettingsStore(context: Context) {
     }
 
     private fun seedFromBuildConfigIfEmpty() {
-        if (prefs.getString(KEY_GEMINI, null) == null && BuildConfig.DEFAULT_GEMINI_API_KEY.isNotBlank()) {
-            saveGeminiApiKey(BuildConfig.DEFAULT_GEMINI_API_KEY)
+        if (prefs.getString(KEY_GEMINI, null) == null && BuildConfig.DEBUG_GEMINI_API_KEY.isNotBlank()) {
+            saveGeminiApiKey(BuildConfig.DEBUG_GEMINI_API_KEY)
         }
-        if (prefs.getString(KEY_ELEVEN, null) == null && BuildConfig.DEFAULT_ELEVENLABS_API_KEY.isNotBlank()) {
-            saveElevenLabsApiKey(BuildConfig.DEFAULT_ELEVENLABS_API_KEY)
+        if (prefs.getString(KEY_ELEVEN, null) == null && BuildConfig.DEBUG_ELEVENLABS_API_KEY.isNotBlank()) {
+            saveElevenLabsApiKey(BuildConfig.DEBUG_ELEVENLABS_API_KEY)
         }
         val defaultVoice = defaultVoiceId()
         if (prefs.getString(KEY_VOICE, null) == null && defaultVoice.isNotBlank()) {
@@ -126,25 +129,25 @@ class ParentalSettingsStore(context: Context) {
     /** Devuelve el modo de voz actual (SYSTEM o ELEVEN_LABS). */
     fun voiceMode(): VoiceMode = VoiceMode.fromStored(prefs.getString(KEY_VOICE_MODE, null))
 
-    /** Devuelve la clave API de Gemini guardada, o vacía si no hay. */
+    /** Devuelve la clave API de Gemini guardada, o vacia si no hay. */
     fun geminiApiKey(): String = prefs.getString(KEY_GEMINI, "").orEmpty()
 
-    /** Devuelve la clave API de ElevenLabs guardada, o vacía si no hay. */
+    /** Devuelve la clave API de ElevenLabs guardada, o vacia si no hay. */
     fun elevenLabsApiKey(): String = prefs.getString(KEY_ELEVEN, "").orEmpty()
 
-    /** Devuelve el ID de voz de ElevenLabs guardado, o vacío si no hay. */
+    /** Devuelve el ID de voz de ElevenLabs guardado, o vacio si no hay. */
     fun elevenLabsVoiceId(): String = prefs.getString(KEY_VOICE, "").orEmpty()
 
     /** Indica si se debe usar TTS de ElevenLabs. */
     fun useElevenLabsTts(): Boolean = voiceMode() == VoiceMode.ELEVEN_LABS
 
-    /** Devuelve el nombre guardado en onboarding infantil, o vacío si no hay. */
+    /** Devuelve el nombre guardado en onboarding infantil, o vacio si no hay. */
     fun onboardingInfantilNombre(): String = prefs.getString(KEY_ONBOARDING_NOMBRE, "").orEmpty()
 
     /** Devuelve la edad guardada en onboarding infantil, o null si no hay. */
     fun onboardingInfantilEdad(): Int? = prefs.getString(KEY_ONBOARDING_EDAD, "")?.toIntOrNull()
 
-    /** Devuelve si el onboarding infantil está completo. */
+    /** Devuelve si el onboarding infantil esta completo. */
     fun onboardingInfantilCompleto(): Boolean = prefs.getBoolean(KEY_ONBOARDING_COMPLETO, false)
 
     /** Guarda nombre y edad del onboarding infantil. */
@@ -165,7 +168,7 @@ class ParentalSettingsStore(context: Context) {
         editor.apply()
     }
 
-    /** Comprueba si el onboarding infantil está completo (para shortcuts). */
+    /** Comprueba si el onboarding infantil esta completo (para shortcuts). */
     fun isOnboardingInfantilCompleto(): Boolean = prefs.getBoolean(KEY_ONBOARDING_COMPLETO, false)
 
     /** Guarda la clave API de Gemini. */
@@ -188,19 +191,63 @@ class ParentalSettingsStore(context: Context) {
         .putBoolean(KEY_USE_ELEVEN_TTS, mode == VoiceMode.ELEVEN_LABS)
         .apply()
 
-    fun setPin(pin: String) {
-        require(pin.length == 4 && pin.all { it.isDigit() }) { "El PIN debe tener 4 digitos." }
+    /**
+     * Establece el PIN usando hash PBKDF2 v2 (formato pbkdf2:).
+     * Si existe un PIN v1 anterior y la verificacion con el anterior pasa,
+     * lo migrara automaticamente a v2 (rehash-on-verify).
+     */
+    suspend fun setPin(pin: String) {
+        if (!verifyPin(pin)) return
         val salt = PinHasher.newSalt()
+        val hashed = withContext(Dispatchers.Default) { PinHasher.hashV2(pin, salt) }
         prefs.edit()
             .putString(KEY_PIN_SALT, salt)
-            .putString(KEY_PIN_HASH, PinHasher.hash(pin, salt))
+            .putString(KEY_PIN_HASH, hashed)
             .apply()
     }
 
+    /**
+     * Verificacion asincrona del PIN con rehash-on-verify.
+     * - Si el hash almacenado tiene prefijo pbkdf2:, usa PBKDF2 (v2).
+     * - En otro caso, usa SHA-256 (v1) y migrara a v2 si la verificacion pasa.
+     *
+     * El parametro [stored] permite probar con un hash alternativo; si es null,
+     * se usa el hash almacenado en preferencias.
+     */
+    suspend fun verifyPinAsync(input: String, stored: String? = null): Boolean {
+        val salt = prefs.getString(KEY_PIN_SALT, null) ?: return false
+        val storedHash = stored ?: prefs.getString(KEY_PIN_HASH, null) ?: return false
+
+        val verified = withContext(Dispatchers.Default) {
+            when {
+                PinHasher.isPbkdf2(storedHash) -> PinHasher.verifyAsync(input, salt, storedHash)
+                else -> PinHasher.verify(input, salt, storedHash) // Legacy v1 SHA-256
+            }
+        }
+
+        // Rehash-on-verify: migrar hash v1 a v2
+        if (verified && !PinHasher.isPbkdf2(storedHash)) {
+            val newHash = withContext(Dispatchers.Default) { PinHasher.hashV2(input, salt) }
+            prefs.edit().putString(KEY_PIN_HASH, newHash).apply()
+        }
+
+        return verified
+    }
+
+    /**
+     * Verificacion sincronica del PIN para compatibilidad hacia atras (v1 SHA-256).
+     * Rechaza hashes v2 ya que no pueden verificarse sincronicamente.
+     */
     fun verifyPin(pin: String): Boolean {
         val salt = prefs.getString(KEY_PIN_SALT, null) ?: return false
-        val hash = prefs.getString(KEY_PIN_HASH, null) ?: return false
-        return PinHasher.verify(pin, salt, hash)
+        val storedHash = prefs.getString(KEY_PIN_HASH, null) ?: return false
+
+        // Si el hash empieza con pbkdf2:, no podemos verificar sincronicamente
+        if (PinHasher.isPbkdf2(storedHash)) {
+            return false
+        }
+
+        return PinHasher.verify(pin, salt, storedHash)
     }
 
     fun clearPin() = prefs.edit().remove(KEY_PIN_SALT).remove(KEY_PIN_HASH).apply()
@@ -237,3 +284,4 @@ class ParentalSettingsStore(context: Context) {
         const val KEY_ONBOARDING_COMPLETO = "onboarding_infantil_completo"
     }
 }
+
