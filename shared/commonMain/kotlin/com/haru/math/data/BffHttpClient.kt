@@ -9,11 +9,11 @@ import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
 
 /**
- * Host de desarrollo del BFF. Nunca contiene claves: el cliente web y el
+ * URL del BFF en produccion. Nunca contiene claves: el cliente web y el
  * movil hablan solo con el gateway, que custodia las credenciales del proveedor.
- * En produccion se inyecta el host HTTPS real por constructor.
+ * El host es https://haru-math.onrender.com por defecto.
  */
-const val DEFAULT_BFF_BASE_URL: String = "http://localhost:8080"
+const val DEFAULT_BFF_BASE_URL: String = "https://haru-math.onrender.com"
 
 /** JSON compartido del BFF: tolera campos nuevos sin romper a los clientes antiguos. */
 fun bffJson(): Json = Json { ignoreUnknownKeys = true }

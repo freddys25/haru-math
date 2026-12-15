@@ -175,13 +175,13 @@ fun LevelMapScreen(
                             } else {
                                 visualState
                             }
-                            val shift = if (index % 2 == 0) (-36).dp else 36.dp
+                            val shift = if (index % 2 == 0) (-32).dp else 32.dp
                             val previousShift = if (index == 0) {
                                 shift
                             } else if ((index - 1) % 2 == 0) {
-                                (-36).dp
+                                (-32).dp
                             } else {
-                                36.dp
+                                32.dp
                             }
                             NodeRow(
                                 node = node,
@@ -327,7 +327,7 @@ private fun MapProgressHero(
 private fun MapProgressBar(fraction: Float, color: Color, height: androidx.compose.ui.unit.Dp = 14.dp) {
     val animated by animateFloatAsState(
         targetValue = fraction.coerceIn(0f, 1f),
-        animationSpec = tween(650),
+        animationSpec = tween(500),
         label = "mapProgress",
     )
     Box(
@@ -359,7 +359,7 @@ private fun UnitBanner(
     val fraction = if (total == 0) 0f else completed.toFloat() / total
     val animated by animateFloatAsState(
         targetValue = fraction.coerceIn(0f, 1f),
-        animationSpec = tween(650),
+        animationSpec = tween(500),
         label = "unitProgress",
     )
     Box(
@@ -529,7 +529,7 @@ private fun NodeRow(
         Canvas(Modifier.matchParentSize()) {
             val startX = size.width / 2f + previousShift.toPx()
             val endX = size.width / 2f + shift.toPx()
-            val endY = size.height * 0.52f
+            val endY = size.height * 0.55f
             drawPath(
                 path = Path().apply {
                     moveTo(startX, 0f)
@@ -627,8 +627,8 @@ private fun NodeRow(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
-                .offset(y = 54.dp)
-                .widthIn(max = 260.dp),
+                .offset(y = 58.dp)
+                .widthIn(max = 280.dp),
         )
     }
 }

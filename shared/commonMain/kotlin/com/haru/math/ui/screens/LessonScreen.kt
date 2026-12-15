@@ -1,14 +1,20 @@
 package com.haru.math.ui.screens
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -34,6 +40,7 @@ import com.haru.math.presentation.ExerciseUiState
 import com.haru.math.ui.components.PedagogicalHighlightView
 import com.haru.math.ui.components.TopStatusBar
 import com.haru.math.ui.graphics.HaruDeepBlue
+import com.haru.math.ui.theme.HaruDimens
 
 /**
  * Pantalla de nivel compartida (Android y Web/Wasm).
@@ -86,22 +93,30 @@ fun LessonScreen(
     val showResetButton = countedIndices.isNotEmpty() && countedIndices.size < objectCount
     val lessonAction = presenter.getTutorUiAction()
 
-    Column(Modifier.fillMaxSize()) {
-        TopStatusBar(
-            title = "Nivel $levelId",
-            streak = streak,
-            stars = stars,
-            showBack = true,
-            onBack = onBack,
-            onSettings = onSettings,
-        )
+    Box(
+        modifier = Modifier.fillMaxSize(),
+        contentAlignment = Alignment.TopCenter,
+    ) {
         Column(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 96.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = HaruDimens.LessonMaxWidth),
         ) {
+            TopStatusBar(
+                title = "Nivel $levelId",
+                streak = streak,
+                stars = stars,
+                showBack = true,
+                onBack = onBack,
+                onSettings = onSettings,
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = HaruDimens.SpaceLg)
+                    .padding(bottom = HaruDimens.SpaceLg),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
             LessonNarrationCard(
                 levelTitle = state.levelTitle,
                 haruText = state.haruBubbleText.ifBlank { state.spokenText },
@@ -127,7 +142,7 @@ fun LessonScreen(
                 )
             }
             if (showResetButton) {
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(HaruDimens.SpaceSm))
                 Button(
                     onClick = {
                         presenter.reiniciarConteo()
@@ -199,6 +214,7 @@ fun LessonScreen(
                 { value -> presenter.onStageElementTapped(value) },
                 onOpenLab,
             )
+            }
         }
     }
 }

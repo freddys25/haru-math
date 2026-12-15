@@ -49,8 +49,13 @@ object HaruDimens {
     val VisualStageHeight = 196.dp
     val TracingHeight = 220.dp
 
+    /** Tamanio del avatar pequeno. */
     val AvatarSmall = 44.dp
+    
+    /** Tamanio del avatar mediano. */
     val AvatarMedium = 60.dp
+    
+    /** Tamanio del avatar grande. */
     val AvatarLarge = 72.dp
 
     /** Ancho maximo del mapa en escritorio. */
