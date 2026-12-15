@@ -1,4 +1,4 @@
-﻿package com.haru.math.data.voice
+package com.haru.math.data.voice
 
 import android.content.Context
 import android.media.MediaPlayer
@@ -33,6 +33,7 @@ class BffTtsVoiceOutput(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var player: MediaPlayer? = null
     private var amplitudeJob: Job? = null
+    private var onAmplitudeCb: ((Float) -> Unit)? = null
 
     override fun speak(
         text: String,
@@ -69,31 +70,40 @@ class BffTtsVoiceOutput(
     ) {
         val file = File(appContext.cacheDir, "bff_tts_hint.mp3")
         file.writeBytes(bytes)
+        onAmplitudeCb = onAmplitude
 
+        val estimatedDuration = (text.length * 62L).coerceIn(700L, 9_000L)
         player = MediaPlayer().apply {
             setDataSource(file.path)
-            setOnPreparedListener { start() }
+            setOnPreparedListener {
+                start()
+                amplitudeJob?.cancel()
+                amplitudeJob = scope.launch {
+                    val startTime = System.currentTimeMillis()
+                    while (true) {
+                        val elapsed = System.currentTimeMillis() - startTime
+                        if (elapsed >= estimatedDuration) break
+                        onAmplitude(SyntheticEnvelope.value(elapsed, text))
+                        delay(55)
+                    }
+                }
+            }
             setOnCompletionListener {
+                amplitudeJob?.cancel()
+                amplitudeJob = null
                 onAmplitude(0f)
+                onAmplitudeCb = null
                 onDone()
             }
             setOnErrorListener { _, _, _ ->
+                amplitudeJob?.cancel()
+                amplitudeJob = null
                 onAmplitude(0f)
+                onAmplitudeCb = null
                 onDone()
                 false
             }
             prepareAsync()
-        }
-
-        val estimatedDuration = (text.length * 62L).coerceIn(700L, 9_000L)
-        amplitudeJob = scope.launch {
-            val start = System.currentTimeMillis()
-            while (true) {
-                val elapsed = System.currentTimeMillis() - start
-                if (elapsed >= estimatedDuration) break
-                onAmplitude(SyntheticEnvelope.value(elapsed, text))
-                delay(55)
-            }
         }
     }
 

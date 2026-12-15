@@ -259,7 +259,6 @@ class CurriculumRepository(
         if (progress?.isComplete(node.id) == true) return LevelAccessState.COMPLETED
         val previous = previousNode(node.id)
         val unlocked = previous == null ||
-            previous.kind != NodeType.LESSON ||
             progress?.isComplete(previous.id) == true
         return if (unlocked) LevelAccessState.AVAILABLE else LevelAccessState.LOCKED
     }

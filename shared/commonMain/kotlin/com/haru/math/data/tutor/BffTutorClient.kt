@@ -15,6 +15,7 @@ import com.haru.math.domain.tutor.TutorVoiceRules
 import com.haru.math.domain.tutor.toTutorReply
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.http.ContentType
@@ -84,6 +85,7 @@ internal data class TutorReplyDto(
 class BffTutorClient(
     baseUrl: String = DEFAULT_BFF_BASE_URL,
     private val client: HttpClient = sharedBffHttpClient,
+    private val sessionTokenProvider: () -> String? = { null },
 ) : TutorClient {
 
     private val tutorUrl: String = "${baseUrl.trimEnd('/')}/tutor"
@@ -108,6 +110,9 @@ class BffTutorClient(
     suspend fun askResult(context: TutorContext): IOResult<TutorReply> = try {
         val response = client.post(tutorUrl) {
             contentType(ContentType.Application.Json)
+            sessionTokenProvider()?.takeIf { it.isNotBlank() }?.let { token ->
+                header("X-Haru-Session", token)
+            }
             setBody(context.toBffRequest())
         }
         if (!response.status.isSuccess()) {

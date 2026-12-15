@@ -20,8 +20,8 @@ class QaModeTest {
         assertEquals(LevelAccessState.AVAILABLE, repository.getLevelState(1))
         assertEquals(LevelAccessState.LOCKED, repository.getLevelState(2))
         assertEquals(LevelAccessState.LOCKED, repository.getLevelState(9))
-        // El cofre ya se abre sin depender de una lección: su predecesor es el laboratorio.
-        assertEquals(LevelAccessState.AVAILABLE, repository.getLevelState(10))
+        // El cofre solo se abre al completar el laboratorio previo.
+        assertEquals(LevelAccessState.LOCKED, repository.getLevelState(10))
     }
 
     @Test

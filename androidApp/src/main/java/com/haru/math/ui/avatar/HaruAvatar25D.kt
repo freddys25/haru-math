@@ -77,14 +77,12 @@ fun HaruAvatar25D(
     val p = assets.parts
     fun part(name: String): AvatarPart? = p[name]
 
-    // Pivotes anatómicos sobre el lienzo maestro 1376x768 (equivalentes a
-    // cuello 0.51/0.30, cadera 0.51/0.58 y hombro de gesto 0.44/0.36,
-    // escalados desde el canvas anterior 896x1200 para mantener proporciones).
-    val neckPivot = Offset(assets.canvasWidth * 0.51f, assets.canvasHeight * 0.30f)
-    val hipPivot = Offset(assets.canvasWidth * 0.51f, assets.canvasHeight * 0.58f)
-    val gestureShoulderPivot = Offset(assets.canvasWidth * 0.44f, assets.canvasHeight * 0.36f)
-
-    Canvas(modifier = modifier.pointerInput(Unit) { detectTapGestures { onAvatarTapped() } }) {
+        // Pivotes anatomicos sobre el lienzo maestro 896x1200 (centro horizontal x=448f).
+    // Cuello en la union cabeza-torso, cadera en cintura y hombro izquierdo para gesto.
+    val neckPivot = Offset(448f, assets.canvasHeight * 0.27f)
+    val hipPivot = Offset(448f, assets.canvasHeight * 0.52f)
+    val gestureShoulderPivot = Offset(assets.canvasWidth * 0.39f, assets.canvasHeight * 0.32f)
+Canvas(modifier = modifier.pointerInput(Unit) { detectTapGestures { onAvatarTapped() } }) {
         // Escalar por alto: el viewport es 150x175 y el lienzo 896x1200, así que
         // escalar por ancho recortaba las botas aunque el contenedor recortase.
         val scaleFactor = min(

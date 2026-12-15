@@ -8,7 +8,7 @@ import com.haru.math.R
 
 @Composable
 fun rememberHaruAvatarAssets(): HaruAvatarAssetSet {
-    // Lienzo base unificado: 1376x768 (relación 1376/768 ≈ 1.7917)
+    // Lienzo base unificado: 896x1200 (coordenadas reales de las 31 piezas PNG). (relación 1376/768 ≈ 1.7917)
     // Todos los pivotNormalized se recalcularon usando los centros reales
     // medidos de cada capa contra haru_base_ref.png, para que la transformación
     // identidad (headYaw=0, headPitch=0, armRaise=0, breath=0) produzca un
@@ -47,5 +47,5 @@ fun rememberHaruAvatarAssets(): HaruAvatarAssetSet {
         "haru_boca_abierta" to AvatarPart(ImageBitmap.imageResource(R.drawable.haru_boca_abierta), posX = 412.0f, posY = 234.0f, designWidth = 71, designHeight = 48, pivotNormalized = Offset(0.5f, 0.5f)),
         "haru_gafas" to AvatarPart(ImageBitmap.imageResource(R.drawable.haru_gafas), posX = 358.0f, posY = 162.0f, designWidth = 179, designHeight = 66, pivotNormalized = Offset(0.5f, 0.5f)),
     )
-    return HaruAvatarAssetSet(1376f, 768f, parts)
+    return HaruAvatarAssetSet(896f, 1200f, parts)
 }

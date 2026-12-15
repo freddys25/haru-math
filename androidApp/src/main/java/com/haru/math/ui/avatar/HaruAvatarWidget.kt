@@ -130,9 +130,9 @@ fun HaruAvatarWidget(
 
     Box(modifier, contentAlignment = Alignment.BottomEnd) {
         // Contenedor único con relación de aspecto exacta 1376/768,
-        // garantizando que las 7 capas compartan el mismo espacio matricial.
+        // garantizando que las capas compartan el lienzo maestro real sin recorte.
         val avatarBoxModifier = Modifier
-            .aspectRatio(1376f / 768f)
+            .aspectRatio(896f / 1200f)
             .clipToBounds()
         
         Box(

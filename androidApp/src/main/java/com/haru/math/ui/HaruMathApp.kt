@@ -262,7 +262,10 @@ fun HaruMathApp(container: AppContainer) {
                                 val result = bffClient.login(username, pin)
                                 result.onSuccess { login ->
                                     sessionToken = login.token
-                                    bffClient.getProgress(login.token)
+                                    bffClient.getProgress(login.token).onSuccess { dto ->
+                                        container.progress.replaceAll(dto.completedLevels)
+                                        container.mapViewModel.refresh()
+                                    }
                                     loginLoading = false
                                     screen = Screen.Map
                                 }.onFailure {

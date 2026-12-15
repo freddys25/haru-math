@@ -92,13 +92,27 @@ class VoiceManager(
     private fun naturalSelectedVoiceName(): String = native.selectedVoiceName.value.ifBlank { "system" }
 
     override fun playTest(onAmplitude: (Float) -> Unit, onDone: () -> Unit) {
+        stop()
+        _speaking.value = true
+        val done = {
+            _speaking.value = false
+            onAmplitude(0f)
+            onDone()
+        }
         val select = selectVoiceOutput(tenLabsConfigured = useElevenLabsProvider() && elevenLabs.isConfigured())
-        select.playTest(onAmplitude, onDone)
+        select.playTest(onAmplitude, done)
     }
 
     override fun speakReply(raw: String, onAmplitude: (Float) -> Unit, onDone: () -> Unit) {
+        stop()
+        _speaking.value = true
+        val done = {
+            _speaking.value = false
+            onAmplitude(0f)
+            onDone()
+        }
         val select = selectVoiceOutput(tenLabsConfigured = useElevenLabsProvider() && elevenLabs.isConfigured())
-        select.speakReply(raw, onAmplitude, onDone)
+        select.speakReply(raw, onAmplitude, done)
     }
 
     override fun stop() {

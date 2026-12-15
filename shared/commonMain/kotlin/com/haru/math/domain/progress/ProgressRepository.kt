@@ -5,6 +5,10 @@ interface ProgressRepository {
     fun isComplete(nodeId: String): Boolean
     fun markComplete(nodeId: String)
     fun reset()
+    fun replaceAll(nodeIds: Collection<String>) {
+        reset()
+        nodeIds.forEach(::markComplete)
+    }
 }
 
 class InMemoryProgressRepository : ProgressRepository {
