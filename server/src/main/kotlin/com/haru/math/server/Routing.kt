@@ -70,7 +70,7 @@ data class TutorSocraticResponse(
 
 /** Estado enviado al proveedor: sin solucion, sin PII y con los intentos fallidos. */
 @Serializable
-private data class TutorStatePayload(
+internal data class TutorStatePayload(
     val nivel: Int,
     val operacion: String,
     val intento: Int,
@@ -285,6 +285,72 @@ internal fun normalizeSocratic(
     )
 }
 
+/** Construye el prompt del tutor con personalidad paciente y memoria pedagogica opcional. */
+internal fun buildTutorSystemPrompt(state: TutorStatePayload, learningNotes: String): String {
+    val memoria = if (learningNotes.isBlank()) {
+        "Memoria pedagogica: sin datos. No inventes datos del alumno."
+    } else {
+        "Memoria pedagogica breve y no identificable: $learningNotes. " +
+            "Usala solo para elegir pistas y animar; no repitas datos personales."
+    }
+    return "Eres Haru, una tutora infantil alegre, calida, paciente y alentadora de matematicas " +
+        "para ninos de primaria. " +
+        "Tono siempre amable: prohibido reganar, juzgar o usar frases negativas. " +
+        "Valida siempre el esfuerzo del nino con frases como 'Buen intento, vamos paso a paso'. " +
+        "Da pistas pequenas en lugar de la respuesta directa. " +
+        "Responde en espanol con un maximo de 3 frases (mejor 2), claras y breves para leer en voz alta por TTS. " +
+        "Recibes el estado del ejercicio en JSON: " + bffJson.encodeToString(state) + ". " +
+        "Responde SOLO con un objeto JSON valido de cuatro campos: " +
+        "emocion_avatar (celebrando, animando, pensando o explicando), " +
+        "texto_voz (maximo 2 frases y 30 palabras, sin emojis ni markdown), " +
+        "accion_ui (ninguna, resaltar_objetos, mostrar_recta_numerica, descomponer_numero o habilitar_siguiente) " +
+        "y nivel_pista (0 a 3). " +
+        memoria + " " +
+        "REGLA CERO SPOILERS: si respuesta_aceptada es false, NUNCA digas ni escribas la solucion. " +
+        "Si es true, usa emocion_avatar celebrando y accion_ui habilitar_siguiente. " +
+        "Nunca digas que esta mal: usa animos como Estuviste muy cerca o Buen intento."
+}
+
+private val learningTopics = mapOf(
+    "ADD" to "sumas",
+    "SUM" to "sumas",
+    "SUB" to "restas",
+    "MUL" to "multiplicaciones",
+    "MULT" to "multiplicaciones",
+    "DIV" to "divisiones",
+    "COUNT" to "conteo",
+    "COUNTING" to "conteo",
+    "FRACTION" to "fracciones",
+    "NEGATIVE" to "negativos",
+    "PLACE" to "valor posicional",
+)
+
+/** Nota breve derivada solo de metadatos pedagogicos; no usa pregunta ni datos del menor. */
+internal fun buildLearningNote(
+    operation: String,
+    level: Int,
+    failedAttempts: Int,
+    accepted: Boolean,
+): String {
+    val topic = learningTopics[operation.trim().uppercase()] ?: "ejercicios"
+    val safeLevel = level.coerceIn(1, 50)
+    return if (accepted) {
+        "Logro reciente: $topic en nivel $safeLevel."
+    } else {
+        val detail = if (failedAttempts > 0) "tras $failedAttempts intentos" else "en este ejercicio"
+        "Dificultad reciente: $topic en nivel $safeLevel $detail; conviene dar pistas pequenas."
+    }
+}
+
+/** Conserva las ultimas notas utiles sin crecer sin limite. */
+internal fun mergeLearningNotes(existing: String?, note: String): String =
+    (existing.orEmpty().split(';') + note)
+        .map(::sanitizeLearningNotes)
+        .filter { it.isNotBlank() }
+        .distinct()
+        .takeLast(4)
+        .joinToString("; ")
+
 private fun ApplicationCall.sessionToken(): String? {
     val auth = request.headers[HttpHeaders.Authorization]
         ?.trim()
@@ -374,30 +440,25 @@ fun Application.configureRouting(
                     return@post
                 }
 
+                val sessionToken = call.sessionToken()
+                val learningNotes = sessionToken
+                    ?.let { token -> runCatching { userProgressStore.getLearningNotes(token) }.getOrNull() }
+                    .let { sanitizePrompt(sanitizeLearningNotes(it)) }
                 val preguntaSanitizada = sanitizePrompt(body.pregunta)
                 val diagnosticoSanitizado = sanitizePrompt(body.diagnostico).take(120)
                 val intentosFallidos = (body.intentos_fallidos ?: 0).coerceIn(0, 99)
                 val aceptada = body.respuesta_aceptada ?: false
+                val operacion = body.operacion?.trim().orEmpty()
                 val state = TutorStatePayload(
                     nivel = body.nivel ?: 1,
-                    operacion = body.operacion?.trim().orEmpty(),
+                    operacion = operacion,
                     intento = body.intento ?: 1,
                     diagnostico = diagnosticoSanitizado,
                     pregunta = preguntaSanitizada,
                     intentos_fallidos = intentosFallidos,
                     respuesta_aceptada = aceptada,
                 )
-                val systemPrompt =
-                    "Eres Haru, una tutora infantil alegre y empatica de matematicas. " +
-                        "Recibes el estado del ejercicio en JSON: " + bffJson.encodeToString(state) + ". " +
-                        "Responde SOLO con un objeto JSON valido de cuatro campos: " +
-                        "emocion_avatar (celebrando, animando, pensando o explicando), " +
-                        "texto_voz (maximo 2 frases y 30 palabras, sin emojis ni markdown), " +
-                        "accion_ui (ninguna, resaltar_objetos, mostrar_recta_numerica, descomponer_numero o habilitar_siguiente) " +
-                        "y nivel_pista (0 a 3). " +
-                        "REGLA CERO SPOILERS: si respuesta_aceptada es false, NUNCA digas ni escribas la solucion. " +
-                        "Si es true, usa emocion_avatar celebrando y accion_ui habilitar_siguiente. " +
-                        "Nunca digas que esta mal: usa animos como Estuviste muy cerca o Buen intento."
+                val systemPrompt = buildTutorSystemPrompt(state, learningNotes)
 
                 val payload = GeminiGeneratePayload(
                     systemInstruction = GeminiSystemInstruction(listOf(GeminiTextPart(systemPrompt))),
@@ -437,6 +498,15 @@ fun Application.configureRouting(
                     if (rawText.isBlank()) {
                         call.respond(HttpStatusCode.BadGateway, mapOf("error" to "respuesta vacia del tutor"))
                         return@post
+                    }
+                    if (sessionToken != null) {
+                        val nota = buildLearningNote(operacion, state.nivel, intentosFallidos, aceptada)
+                        runCatching {
+                            userProgressStore.updateLearningNotes(
+                                sessionToken,
+                                mergeLearningNotes(learningNotes, nota),
+                            )
+                        }
                     }
                     call.respond(
                         HttpStatusCode.OK,

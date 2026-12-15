@@ -16,6 +16,12 @@ interface UserProgressStore {
     fun login(username: String, pin: String): AuthResult
     fun getProgress(token: String): ProgressRecord?
     fun saveProgress(token: String, xp: Int, streak: Int, completedLevels: List<String>): ProgressRecord?
+
+    /** Notas pedagogicas breves y no identificables. Los stores que no las soportan devuelven null. */
+    fun getLearningNotes(token: String): String? = null
+
+    /** Actualiza las notas pedagogicas. Los stores que no las soportan devuelven false. */
+    fun updateLearningNotes(token: String, notes: String): Boolean = false
 }
 
 data class AuthResult(val userId: Long, val username: String, val token: String)
@@ -36,6 +42,7 @@ class InMemoryUserProgressStore : UserProgressStore {
         var xp: Int = 0,
         var streak: Int = 0,
         var completedLevels: List<String> = emptyList(),
+        var learningNotes: String = "",
     )
 
     private val usersByName = linkedMapOf<String, UserRow>()
@@ -75,6 +82,19 @@ class InMemoryUserProgressStore : UserProgressStore {
         return user.toRecord()
     }
 
+    @Synchronized
+    override fun getLearningNotes(token: String): String? {
+        val user = userForToken(token) ?: return null
+        return sanitizeLearningNotes(user.learningNotes)
+    }
+
+    @Synchronized
+    override fun updateLearningNotes(token: String, notes: String): Boolean {
+        val user = userForToken(token) ?: return false
+        user.learningNotes = sanitizeLearningNotes(notes)
+        return true
+    }
+
     private fun userForToken(token: String): UserRow? {
         val userId = TokenCodec.userId(token) ?: return null
         val stored = tokens[token] ?: return null
@@ -111,10 +131,16 @@ class JdbcUserProgressStore(private val dataSource: DataSource) : UserProgressSt
                         xp INT NOT NULL DEFAULT 0,
                         streak INT NOT NULL DEFAULT 0,
                         completed_levels_json TEXT NOT NULL DEFAULT '[]',
+                        learning_notes TEXT NOT NULL DEFAULT '',
                         updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
                     )
                     """.trimIndent(),
                 )
+                runCatching {
+                    stmt.execute(
+                        "ALTER TABLE user_progress ADD COLUMN IF NOT EXISTS learning_notes TEXT NOT NULL DEFAULT ''",
+                    )
+                }
             }
         }
     }
@@ -202,6 +228,53 @@ class JdbcUserProgressStore(private val dataSource: DataSource) : UserProgressSt
             } catch (e: Exception) {
                 conn.rollback()
                 throw e
+            } finally {
+                conn.autoCommit = true
+            }
+        }
+    }
+
+    private fun authenticatedUserId(token: String): Long? {
+        val userId = synchronized(tokens) { tokens[token] } ?: return null
+        return if (TokenCodec.userId(token) == userId) userId else null
+    }
+
+    override fun getLearningNotes(token: String): String? {
+        val userId = authenticatedUserId(token) ?: return null
+        dataSource.connection.use { conn ->
+            conn.prepareStatement("SELECT learning_notes FROM user_progress WHERE user_id = ?").use { ps ->
+                ps.setLong(1, userId)
+                ps.executeQuery().use { rs ->
+                    if (!rs.next()) return null
+                    return sanitizeLearningNotes(rs.getString("learning_notes"))
+                }
+            }
+        }
+    }
+
+    override fun updateLearningNotes(token: String, notes: String): Boolean {
+        val userId = authenticatedUserId(token) ?: return false
+        val safeNotes = sanitizeLearningNotes(notes)
+        dataSource.connection.use { conn ->
+            conn.autoCommit = false
+            try {
+                ensureProgressRow(conn, userId)
+                conn.prepareStatement(
+                    """
+                    UPDATE user_progress
+                    SET learning_notes = ?, updated_at = CURRENT_TIMESTAMP
+                    WHERE user_id = ?
+                    """.trimIndent(),
+                ).use { ps ->
+                    ps.setString(1, safeNotes)
+                    ps.setLong(2, userId)
+                    ps.executeUpdate()
+                }
+                conn.commit()
+                return true
+            } catch (_: Exception) {
+                conn.rollback()
+                return false
             } finally {
                 conn.autoCommit = true
             }
@@ -365,3 +438,14 @@ internal fun sanitizeCompletedLevels(levels: List<String>): List<String> =
         .distinct()
         .take(500)
         .toList()
+
+/** Notas pedagogicas compactas, sin saltos de linea ni datos largos. */
+internal fun sanitizeLearningNotes(raw: String?): String {
+    if (raw.isNullOrBlank()) return ""
+    return raw.trim()
+        .replace(Regex("<[^>]*>"), " ")
+        .replace(';', ' ')
+        .replace(Regex("\\s+"), " ")
+        .take(400)
+        .trim()
+}

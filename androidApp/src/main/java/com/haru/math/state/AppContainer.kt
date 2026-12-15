@@ -16,6 +16,8 @@ import android.os.SystemClock
 import android.util.Log
 import com.haru.math.BuildConfig
 import com.haru.math.data.settings.ParentalSettingsStore
+import com.haru.math.data.voice.VoiceMode
+import com.haru.math.data.tutor.BffTutorClient
 import com.haru.math.data.tutor.GeminiTutorClient
 import com.haru.math.data.voice.ElevenLabsTtsClient
 import com.haru.math.data.voice.NativeTtsEngine
@@ -43,6 +45,7 @@ class AppContainer(context: Context, private val lifecycleScope: (() -> Coroutin
     val labNarrator = LabNarrator()
     val promptBuilder = HaruPromptBuilder()
     val gemini = GeminiTutorClient(apiKeyProvider = { settings.geminiApiKey() })
+    val bffTutor = BffTutorClient()
 
     val avatarController = AvatarControllerImpl()
     val nativeTts = NativeTtsEngine(appContext)
@@ -62,7 +65,14 @@ class AppContainer(context: Context, private val lifecycleScope: (() -> Coroutin
     )
     val voice = VoiceManager(
         context = appContext,
-        modeProvider = { settings.voiceMode() },
+        modeProvider = {
+            val mode = settings.voiceMode()
+            if (mode == VoiceMode.ELEVEN_LABS && settings.elevenLabsApiKey().isBlank()) {
+                VoiceMode.BFF_TTS
+            } else {
+                mode
+            }
+        },
         useElevenLabsProvider = { settings.useElevenLabsTts() },
         elevenLabs = elevenLabs,
         bffTts = bffTts,
@@ -79,7 +89,7 @@ class AppContainer(context: Context, private val lifecycleScope: (() -> Coroutin
         speechInput = speech,
         voiceOutput = voice,
         avatar = avatarController,
-        tutor = gemini,
+        tutor = bffTutor,
         speakingProvider = { voice.isSpeaking },
     )
 
@@ -100,7 +110,7 @@ class AppContainer(context: Context, private val lifecycleScope: (() -> Coroutin
     val exerciseViewModel = ExerciseViewModel(
         curriculum = curriculum,
         math = math,
-        tutor = gemini,
+        tutor = bffTutor,
         progress = progress,
         avatar = avatarController,
         voice = voice,

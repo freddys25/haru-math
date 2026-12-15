@@ -239,7 +239,7 @@ fun HaruMathApp(container: AppContainer) {
                             sessionToken = login.token
                             bffClient.getProgress(login.token)
                             loginLoading = false
-                            screen = if (configured) Screen.Map else Screen.Onboarding
+                            screen = Screen.Map
                         }.onFailure {
                             loginError = "No se pudo iniciar sesion. Revisa tu nombre y PIN."
                             loginLoading = false
@@ -249,7 +249,7 @@ fun HaruMathApp(container: AppContainer) {
                 onSkipOffline = {
                     offlineMode = true
                     loginError = null
-                    screen = if (configured) Screen.Map else Screen.Onboarding
+                    screen = Screen.Map
                 },
                 isLoading = loginLoading,
                 errorMessage = loginError,
