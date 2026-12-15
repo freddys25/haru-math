@@ -26,25 +26,26 @@ class AppUpdateChecker {
         }
     }
 
-    suspend fun checkForUpdate(): UpdateResult = withContext(Dispatchers.IO) {
-        try {
-            val response = withTimeoutOrNull(TIMEOUT_MS) {
-                client.get(MANIFEST_URL)
-            } ?: return@withContext UpdateResult.Unavailable
+    suspend fun checkForUpdate(currentVersionCode: Int = BuildConfig.VERSION_CODE): UpdateResult =
+        withContext(Dispatchers.IO) {
+            try {
+                val response = withTimeoutOrNull(TIMEOUT_MS) {
+                    client.get(MANIFEST_URL)
+                } ?: return@withContext UpdateResult.Unavailable
 
-            val manifest = withTimeoutOrNull(TIMEOUT_MS) {
-                response.body<AppUpdateManifest>()
-            } ?: return@withContext UpdateResult.Unavailable
+                val manifest = withTimeoutOrNull(TIMEOUT_MS) {
+                    response.body<AppUpdateManifest>()
+                } ?: return@withContext UpdateResult.Unavailable
 
-            if (manifest.versionCode > BuildConfig.VERSION_CODE) {
-                UpdateResult.UpdateAvailable(manifest)
-            } else {
-                UpdateResult.NoUpdate
+                if (manifest.versionCode > currentVersionCode) {
+                    UpdateResult.UpdateAvailable(manifest)
+                } else {
+                    UpdateResult.NoUpdate
+                }
+            } catch (_: Exception) {
+                UpdateResult.Unavailable
             }
-        } catch (e: Exception) {
-            UpdateResult.Unavailable
         }
-    }
 
     fun close() {
         client.close()

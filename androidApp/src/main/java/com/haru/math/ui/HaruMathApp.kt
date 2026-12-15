@@ -41,6 +41,7 @@ import com.haru.math.ui.avatar.HaruInteractionState
 import kotlinx.coroutines.launch
 import com.haru.math.ui.components.Duolingo3DButton
 import com.haru.math.ui.components.ParentalSettingsDialog
+import com.haru.math.ui.graphics.HaruBlue
 import com.haru.math.ui.graphics.HaruCoral
 import com.haru.math.ui.graphics.HaruGreen
 import com.haru.math.ui.graphics.HaruOrange
@@ -104,6 +105,8 @@ fun HaruMathApp(container: AppContainer) {
     var pendingUpdate by remember { mutableStateOf<AppUpdateManifest?>(null) }
     var updateMessage by remember { mutableStateOf<String?>(null) }
     var downloadingUpdate by remember { mutableStateOf(false) }
+    var checkingVersion by remember { mutableStateOf(false) }
+    var versionStatusMessage by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -112,11 +115,31 @@ fun HaruMathApp(container: AppContainer) {
         }
     }
 
-    LaunchedEffect(Unit) {
-        when (val result = updateChecker.checkForUpdate()) {
-            is UpdateResult.UpdateAvailable -> pendingUpdate = result.manifest
-            else -> Unit
+    fun checkVersion(manual: Boolean) {
+        if (manual && checkingVersion) return
+        appScope.launch {
+            if (manual) {
+                checkingVersion = true
+                versionStatusMessage = null
+            }
+            when (val result = updateChecker.checkForUpdate(BuildConfig.VERSION_CODE)) {
+                is UpdateResult.UpdateAvailable -> {
+                    pendingUpdate = result.manifest
+                    if (manual) versionStatusMessage = "Hay una actualizacion disponible."
+                }
+                UpdateResult.NoUpdate -> {
+                    if (manual) versionStatusMessage = "Ya tienes la ultima version."
+                }
+                UpdateResult.Unavailable -> {
+                    if (manual) versionStatusMessage = "No se pudo verificar la version. Revisa tu conexion."
+                }
+            }
+            if (manual) checkingVersion = false
         }
+    }
+
+    LaunchedEffect(Unit) {
+        checkVersion(manual = false)
     }
 
     fun startDirectVoice() {
@@ -228,32 +251,62 @@ fun HaruMathApp(container: AppContainer) {
 
     Box(Modifier.fillMaxSize()) {
         when (val current = screen) {
-            Screen.Login -> LoginScreen(
-                onLogin = { username, pin ->
-                    if (loginLoading) return@LoginScreen
-                    loginLoading = true
-                    loginError = null
-                    appScope.launch {
-                        val result = bffClient.login(username, pin)
-                        result.onSuccess { login ->
-                            sessionToken = login.token
-                            bffClient.getProgress(login.token)
-                            loginLoading = false
+            Screen.Login -> {
+                Box(Modifier.fillMaxSize()) {
+                    LoginScreen(
+                        onLogin = { username, pin ->
+                            if (loginLoading) return@LoginScreen
+                            loginLoading = true
+                            loginError = null
+                            appScope.launch {
+                                val result = bffClient.login(username, pin)
+                                result.onSuccess { login ->
+                                    sessionToken = login.token
+                                    bffClient.getProgress(login.token)
+                                    loginLoading = false
+                                    screen = Screen.Map
+                                }.onFailure {
+                                    loginError = "No se pudo iniciar sesion. Revisa tu nombre y PIN."
+                                    loginLoading = false
+                                }
+                            }
+                        },
+                        onSkipOffline = {
+                            offlineMode = true
+                            loginError = null
                             screen = Screen.Map
-                        }.onFailure {
-                            loginError = "No se pudo iniciar sesion. Revisa tu nombre y PIN."
-                            loginLoading = false
+                        },
+                        isLoading = loginLoading,
+                        errorMessage = loginError,
+                        modifier = Modifier.padding(bottom = 112.dp),
+                    )
+
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 12.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Duolingo3DButton(
+                            text = if (checkingVersion) "Verificando..." else "Verificar versión",
+                            onClick = { checkVersion(manual = true) },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = HaruBlue,
+                            enabled = !checkingVersion,
+                            height = 48.dp,
+                            fontSize = 15,
+                            qaLabel = "version_check",
+                        )
+
+                        val status = versionStatusMessage
+                        if (!status.isNullOrBlank()) {
+                            Spacer(Modifier.height(8.dp))
+                            Text(text = status)
                         }
                     }
-                },
-                onSkipOffline = {
-                    offlineMode = true
-                    loginError = null
-                    screen = Screen.Map
-                },
-                isLoading = loginLoading,
-                errorMessage = loginError,
-            )
+                }
+            }
 
             Screen.Onboarding -> OnboardingScreen(
                 viewModel = container.onboardingViewModel,
