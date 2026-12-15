@@ -24,6 +24,7 @@ kotlin {
             resources.srcDirs("src/wasmJsMain/resources")
             dependencies {
                 implementation(project(":shared"))
+                implementation(libs.ktor.client.core)
                 implementation(libs.kotlinx.serialization.json)
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(compose.runtime)

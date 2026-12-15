@@ -41,6 +41,7 @@ class OnboardingViewModel(
             return when (settings.voiceMode()) {
                 com.haru.math.data.voice.VoiceMode.SYSTEM -> PresentationVoiceMode.SYSTEM
                 com.haru.math.data.voice.VoiceMode.ELEVEN_LABS -> PresentationVoiceMode.ELEVEN_LABS
+                com.haru.math.data.voice.VoiceMode.BFF_TTS -> PresentationVoiceMode.BFF_TTS
             }
         }
         override suspend fun saveGeminiKey(key: String) { settings.saveGeminiApiKey(key) }
@@ -49,6 +50,7 @@ class OnboardingViewModel(
             val domainMode = when (mode) {
                 PresentationVoiceMode.SYSTEM -> com.haru.math.data.voice.VoiceMode.SYSTEM
                 PresentationVoiceMode.ELEVEN_LABS -> com.haru.math.data.voice.VoiceMode.ELEVEN_LABS
+                PresentationVoiceMode.BFF_TTS -> com.haru.math.data.voice.VoiceMode.BFF_TTS
             }
             settings.saveVoiceMode(domainMode)
         }

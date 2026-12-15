@@ -115,6 +115,35 @@ private data class ElevenLabsTtsPayload(
     val model_id: String,
 )
 
+@Serializable
+data class LoginRequest(
+    val username: String? = null,
+    val pin: String? = null,
+)
+
+@Serializable
+data class LoginResponse(
+    val userId: Long,
+    val username: String,
+    val token: String,
+)
+
+@Serializable
+data class ProgressResponse(
+    val userId: Long,
+    val username: String,
+    val xp: Int,
+    val streak: Int,
+    val completedLevels: List<String>,
+)
+
+@Serializable
+data class ProgressUpdateRequest(
+    val xp: Int? = null,
+    val streak: Int? = null,
+    val completedLevels: List<String>? = null,
+)
+
 private val promptInjectionPhrases = listOf(
     "ignore previous instructions",
     "ignore all instructions",
@@ -256,15 +285,82 @@ internal fun normalizeSocratic(
     )
 }
 
+private fun ApplicationCall.sessionToken(): String? {
+    val auth = request.headers[HttpHeaders.Authorization]
+        ?.trim()
+        ?.removePrefix("Bearer ")
+        ?.trim()
+    if (!auth.isNullOrBlank()) return auth
+    return request.headers["X-Haru-Session"]?.trim()?.takeIf { it.isNotEmpty() }
+}
+
 fun Application.configureRouting(
     httpClient: HttpClient = sharedHttpClient,
     secrets: BffSecrets = Secrets,
+    userProgressStore: UserProgressStore = InMemoryUserProgressStore(),
 ) {
     routing {
         get("/health") {
             call.respond(mapOf("status" to "ok"))
         }
         rateLimit(RateLimitName("default")) {
+            post("/auth/login") {
+                val body = runCatching { call.receive<LoginRequest>() }.getOrElse {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "solicitud invalida"))
+                    return@post
+                }
+                val username = normalizeUsername(body.username)
+                val pin = body.pin?.trim().orEmpty()
+                if (!isValidUsername(username) || !isValidPin(pin)) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "credenciales invalidas"))
+                    return@post
+                }
+                val auth = runCatching { userProgressStore.login(username, pin) }.getOrElse {
+                    call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "credenciales invalidas"))
+                    return@post
+                }
+                call.respond(HttpStatusCode.OK, LoginResponse(auth.userId, auth.username, auth.token))
+            }
+
+            get("/progress") {
+                val token = call.sessionToken()
+                val progress = token?.let { userProgressStore.getProgress(it) }
+                if (progress == null) {
+                    call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "sesion invalida"))
+                    return@get
+                }
+                call.respond(
+                    HttpStatusCode.OK,
+                    ProgressResponse(progress.userId, progress.username, progress.xp, progress.streak, progress.completedLevels),
+                )
+            }
+
+            post("/progress") {
+                val token = call.sessionToken()
+                if (token == null) {
+                    call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "sesion invalida"))
+                    return@post
+                }
+                val body = runCatching { call.receive<ProgressUpdateRequest>() }.getOrElse {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "solicitud invalida"))
+                    return@post
+                }
+                val xp = body.xp ?: 0
+                val streak = body.streak ?: 0
+                if (xp < 0 || streak < 0) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "progreso invalido"))
+                    return@post
+                }
+                val progress = userProgressStore.saveProgress(token, xp, streak, body.completedLevels ?: emptyList())
+                if (progress == null) {
+                    call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "sesion invalida"))
+                    return@post
+                }
+                call.respond(
+                    HttpStatusCode.OK,
+                    ProgressResponse(progress.userId, progress.username, progress.xp, progress.streak, progress.completedLevels),
+                )
+            }
             post("/tutor") {
                 val body = call.receive<TutorRequest>()
                 if (!validateTutorRequest(body)) {

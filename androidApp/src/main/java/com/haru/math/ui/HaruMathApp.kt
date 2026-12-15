@@ -29,6 +29,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.haru.math.BuildConfig
+import com.haru.math.data.BffHttpClient
 import com.haru.math.debug.DebugCommand
 import com.haru.math.debug.DebugTestBridge
 import com.haru.math.domain.curriculum.CurriculumNode
@@ -48,6 +49,7 @@ import com.haru.math.ui.lab.ContextualLabSheet
 import com.haru.math.ui.map.LevelMapScreen
 import com.haru.math.ui.onboarding.OnboardingScreen
 import com.haru.math.ui.screens.LessonScreen
+import com.haru.math.ui.screens.LoginScreen
 import com.haru.math.ui.qaTag
 import com.haru.math.update.AppUpdateChecker
 import com.haru.math.update.AppUpdateManifest
@@ -58,6 +60,7 @@ import com.haru.math.update.UpdateResult
 private const val QA_TAG = "HaruDebug"
 
 private sealed class Screen {
+    object Login : Screen()
     object Onboarding : Screen()
     object Map : Screen()
     data class Exercise(val levelId: String) : Screen()
@@ -71,8 +74,13 @@ fun HaruMathApp(container: AppContainer) {
         parentalSnapshot.geminiApiKey.isNotBlank()
     var showSettings by remember { mutableStateOf(false) }
     var screen by remember {
-        mutableStateOf<Screen>(if (configured) Screen.Map else Screen.Onboarding)
+        mutableStateOf<Screen>(Screen.Login)
     }
+    var sessionToken by remember { mutableStateOf<String?>(null) }
+    var offlineMode by remember { mutableStateOf(false) }
+    var loginLoading by remember { mutableStateOf(false) }
+    var loginError by remember { mutableStateOf<String?>(null) }
+    val bffClient = remember { BffHttpClient() }
 
     val completedCount = container.mapViewModel.state.value.completed.size
     val stars = completedCount * 3
@@ -220,6 +228,33 @@ fun HaruMathApp(container: AppContainer) {
 
     Box(Modifier.fillMaxSize()) {
         when (val current = screen) {
+            Screen.Login -> LoginScreen(
+                onLogin = { username, pin ->
+                    if (loginLoading) return@LoginScreen
+                    loginLoading = true
+                    loginError = null
+                    appScope.launch {
+                        val result = bffClient.login(username, pin)
+                        result.onSuccess { login ->
+                            sessionToken = login.token
+                            bffClient.getProgress(login.token)
+                            loginLoading = false
+                            screen = if (configured) Screen.Map else Screen.Onboarding
+                        }.onFailure {
+                            loginError = "No se pudo iniciar sesion. Revisa tu nombre y PIN."
+                            loginLoading = false
+                        }
+                    }
+                },
+                onSkipOffline = {
+                    offlineMode = true
+                    loginError = null
+                    screen = if (configured) Screen.Map else Screen.Onboarding
+                },
+                isLoading = loginLoading,
+                errorMessage = loginError,
+            )
+
             Screen.Onboarding -> OnboardingScreen(
                 viewModel = container.onboardingViewModel,
                 onComplete = { screen = Screen.Map },

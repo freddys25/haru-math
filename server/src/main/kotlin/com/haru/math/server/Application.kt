@@ -10,7 +10,7 @@ fun main() {
     }.start(wait = true)
 }
 
-fun Application.module() {
+fun Application.module(userProgressStore: UserProgressStore = DatabaseFactory.createFromEnv()) {
     configurePlugins()
-    configureRouting()
+    configureRouting(userProgressStore = userProgressStore)
 }

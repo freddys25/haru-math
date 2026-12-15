@@ -2,10 +2,19 @@ package com.haru.math.data
 
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
+import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.http.ContentType
+import io.ktor.http.contentType
+import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
@@ -42,3 +51,71 @@ fun createBffHttpClient(engine: HttpClientEngine? = null): HttpClient {
  * lo cierran por peticion, de modo que las conexiones se reciclan.
  */
 val sharedBffHttpClient: HttpClient by lazy { createBffHttpClient() }
+
+@Serializable
+data class LoginRequest(
+    val username: String,
+    val pin: String,
+)
+
+@Serializable
+data class LoginResponse(
+    val userId: Long,
+    val username: String,
+    val token: String,
+)
+
+@Serializable
+data class UserProgressDto(
+    val xp: Int = 0,
+    val streak: Int = 0,
+    val completedLevels: List<String> = emptyList(),
+)
+
+/**
+ * Cliente compartido del BFF para autenticacion y progreso.
+ * No contiene secretos y no cierra el HttpClient por peticion.
+ */
+class BffHttpClient(
+    private val baseUrl: String = DEFAULT_BFF_BASE_URL,
+    private val httpClient: HttpClient = sharedBffHttpClient,
+) {
+    private val root: String = baseUrl.trimEnd('/')
+
+    suspend fun login(username: String, pin: String): Result<LoginResponse> = runCatching {
+        val response = httpClient.post("$root/auth/login") {
+            contentType(ContentType.Application.Json)
+            setBody(LoginRequest(username = username, pin = pin))
+        }
+        if (!response.status.isSuccess()) {
+            error("HTTP ${response.status.value}")
+        }
+        response.body<LoginResponse>()
+    }
+
+    suspend fun getProgress(token: String): Result<UserProgressDto> = runCatching {
+        val response = httpClient.get("$root/progress") {
+            header(SESSION_HEADER, token)
+        }
+        if (!response.status.isSuccess()) {
+            error("HTTP ${response.status.value}")
+        }
+        response.body<UserProgressDto>()
+    }
+
+    suspend fun saveProgress(token: String, progress: UserProgressDto): Result<Unit> = runCatching {
+        val response = httpClient.post("$root/progress") {
+            header(SESSION_HEADER, token)
+            contentType(ContentType.Application.Json)
+            setBody(progress)
+        }
+        if (!response.status.isSuccess()) {
+            error("HTTP ${response.status.value}")
+        }
+        Unit
+    }
+
+    private companion object {
+        const val SESSION_HEADER: String = "X-Haru-Session"
+    }
+}

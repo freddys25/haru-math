@@ -21,6 +21,7 @@ data class ParentalSettingsSnapshot(
     val elevenLabsVoiceId: String,
     val voiceMode: VoiceMode,
     val useElevenLabsTts: Boolean,
+    val useBffTts: Boolean,
     val pinConfigured: Boolean,
     val onboardingComplete: Boolean,
     val onboardingInfantilNombre: String,
@@ -104,6 +105,9 @@ class ParentalSettingsStore(context: Context) {
         if (!prefs.contains(KEY_USE_ELEVEN_TTS)) {
             prefs.edit().putBoolean(KEY_USE_ELEVEN_TTS, voiceMode() == VoiceMode.ELEVEN_LABS).apply()
         }
+        if (!prefs.contains(KEY_USE_BFF_TTS)) {
+            prefs.edit().putBoolean(KEY_USE_BFF_TTS, voiceMode() == VoiceMode.BFF_TTS).apply()
+        }
         // Migrar onboarding infantil si existe
         if (legacyPrefs.contains(KEY_ONBOARDING_NOMBRE)) {
             val nombre = legacyPrefs.getString(KEY_ONBOARDING_NOMBRE, "") ?: ""
@@ -119,6 +123,7 @@ class ParentalSettingsStore(context: Context) {
         elevenLabsVoiceId = elevenLabsVoiceId(),
         voiceMode = voiceMode(),
         useElevenLabsTts = useElevenLabsTts(),
+        useBffTts = useBffTts(),
         pinConfigured = prefs.getString(KEY_PIN_HASH, null) != null,
         onboardingComplete = prefs.getBoolean(KEY_ONBOARDING_DONE, false),
         onboardingInfantilNombre = onboardingInfantilNombre(),
@@ -126,7 +131,7 @@ class ParentalSettingsStore(context: Context) {
         onboardingInfantilCompleto = onboardingInfantilCompleto(),
     )
 
-    /** Devuelve el modo de voz actual (SYSTEM o ELEVEN_LABS). */
+    /** Devuelve el modo de voz actual (SYSTEM, ELEVEN_LABS o BFF_TTS). */
     fun voiceMode(): VoiceMode = VoiceMode.fromStored(prefs.getString(KEY_VOICE_MODE, null))
 
     /** Devuelve la clave API de Gemini guardada, o vacia si no hay. */
@@ -140,6 +145,9 @@ class ParentalSettingsStore(context: Context) {
 
     /** Indica si se debe usar TTS de ElevenLabs. */
     fun useElevenLabsTts(): Boolean = voiceMode() == VoiceMode.ELEVEN_LABS
+
+    /** Indica si se debe usar TTS del BFF. */
+    fun useBffTts(): Boolean = voiceMode() == VoiceMode.BFF_TTS
 
     /** Devuelve el nombre guardado en onboarding infantil, o vacio si no hay. */
     fun onboardingInfantilNombre(): String = prefs.getString(KEY_ONBOARDING_NOMBRE, "").orEmpty()
@@ -189,6 +197,7 @@ class ParentalSettingsStore(context: Context) {
     fun saveVoiceMode(mode: VoiceMode) = prefs.edit()
         .putString(KEY_VOICE_MODE, mode.name)
         .putBoolean(KEY_USE_ELEVEN_TTS, mode == VoiceMode.ELEVEN_LABS)
+        .putBoolean(KEY_USE_BFF_TTS, mode == VoiceMode.BFF_TTS)
         .apply()
 
     /**
@@ -276,6 +285,7 @@ class ParentalSettingsStore(context: Context) {
         const val KEY_VOICE = "elevenlabs_voice_id"
         const val KEY_VOICE_MODE = "voice_mode"
         const val KEY_USE_ELEVEN_TTS = "use_elevenlabs_tts"
+        const val KEY_USE_BFF_TTS = "use_bff_tts"
         const val KEY_PIN_SALT = "pin_salt"
         const val KEY_PIN_HASH = "pin_hash"
         const val KEY_ONBOARDING_DONE = "onboarding_complete"
@@ -284,4 +294,3 @@ class ParentalSettingsStore(context: Context) {
         const val KEY_ONBOARDING_COMPLETO = "onboarding_infantil_completo"
     }
 }
-

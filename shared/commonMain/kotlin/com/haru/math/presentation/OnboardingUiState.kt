@@ -9,7 +9,8 @@ package com.haru.math.presentation
  */
 enum class VoiceMode {
     SYSTEM,
-    ELEVEN_LABS;
+    ELEVEN_LABS,
+    BFF_TTS;
 
     companion object {
         fun fromStored(value: String?): VoiceMode =

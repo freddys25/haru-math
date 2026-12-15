@@ -55,11 +55,17 @@ class AppContainer(context: Context, private val lifecycleScope: (() -> Coroutin
         nativeFallback = { nativeTts },
         onError = { voiceError.value = it },
     )
+    val bffTts = com.haru.math.data.voice.BffTtsVoiceOutput(
+        context = appContext,
+        nativeFallback = { nativeTts },
+        onError = { voiceError.value = it },
+    )
     val voice = VoiceManager(
         context = appContext,
         modeProvider = { settings.voiceMode() },
         useElevenLabsProvider = { settings.useElevenLabsTts() },
         elevenLabs = elevenLabs,
+        bffTts = bffTts,
         native = nativeTts,
     )
     /** Nivel RMS del micrófono para el aro pulsante de Haru. */
