@@ -6,6 +6,7 @@ import io.ktor.client.call.body
 import io.ktor.client.engine.android.Android
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
+import io.ktor.client.statement.bodyAsText
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -15,11 +16,10 @@ import kotlinx.serialization.json.Json
 /** Consulta el manifiesto del ultimo release y degrada a Unavailable sin lanzar. */
 class AppUpdateChecker {
 
+    private val json = Json { ignoreUnknownKeys = true }
+
     private val client = HttpClient(Android) {
         expectSuccess = true
-        install(ContentNegotiation) {
-            json(Json { ignoreUnknownKeys = true })
-        }
         engine {
             connectTimeout = TIMEOUT_MS.toInt()
             socketTimeout = TIMEOUT_MS.toInt()
@@ -33,9 +33,11 @@ class AppUpdateChecker {
                     client.get(MANIFEST_URL)
                 } ?: return@withContext UpdateResult.Unavailable
 
-                val manifest = withTimeoutOrNull(TIMEOUT_MS) {
-                    response.body<AppUpdateManifest>()
+                val bodyText = withTimeoutOrNull(TIMEOUT_MS) {
+                    response.bodyAsText()
                 } ?: return@withContext UpdateResult.Unavailable
+
+                val manifest = json.decodeFromString<AppUpdateManifest>(bodyText)
 
                 if (manifest.versionCode > currentVersionCode) {
                     UpdateResult.UpdateAvailable(manifest)
