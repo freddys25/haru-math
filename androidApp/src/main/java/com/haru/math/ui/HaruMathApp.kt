@@ -424,8 +424,7 @@ fun HaruMathApp(container: AppContainer) {
                     }
                 },
                 confirmButton = {
-                    Duolingo3DButton(
-                        text = "Actualizar",
+                    androidx.compose.material.Button(
                         onClick = {
                             if (!downloadingUpdate) {
                                 downloadingUpdate = true
@@ -449,21 +448,22 @@ fun HaruMathApp(container: AppContainer) {
                             }
                         },
                         enabled = !downloadingUpdate,
-                        color = HaruGreen,
-                        height = 48.dp,
-                        fontSize = 15,
-                    )
+                        colors = androidx.compose.material.ButtonDefaults.buttonColors(
+                            backgroundColor = HaruGreen,
+                            contentColor = androidx.compose.ui.graphics.Color.White,
+                        ),
+                    ) {
+                        Text("Actualizar")
+                    }
                 },
                 dismissButton = {
                     if (!activeUpdate.forceUpdate) {
-                        Duolingo3DButton(
-                            text = "Ahora no",
+                        androidx.compose.material.TextButton(
                             onClick = { pendingUpdate = null },
                             enabled = !downloadingUpdate,
-                            color = HaruOrange,
-                            height = 48.dp,
-                            fontSize = 15,
-                        )
+                        ) {
+                            Text("Ahora no", color = HaruOrange)
+                        }
                     }
                 },
             )
