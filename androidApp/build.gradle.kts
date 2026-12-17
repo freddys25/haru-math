@@ -153,20 +153,5 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
 }
 
-/**
- * Sincroniza el avatar artesanal de Haru. La ruta tiene dos espacios ("profe haru/haru avatar"),
- * por eso se usa file(...) y nunca una cadena interpolada en un comando shell.
- * Los nombres con espacio se normalizan porque aapt2 no los maneja bien en assets.
- */
-val syncHaruAvatar by tasks.registering(Copy::class) {
-    val source = rootProject.file("haru avatar")
-    from(source)
-    into(layout.projectDirectory.dir("src/main/assets/avatar"))
-    exclude("avatar_engine.js", "README.md")
-    eachFile { path = path.replace(' ', '_') }
-    onlyIf { source.exists() }
-}
-
-tasks.named("preBuild") {
-    dependsOn(syncHaruAvatar)
-}
+// El avatar de produccion usa drawables nodpi (HaruAvatar25D). Los assets crudos de
+// pipeline se gestionan fuera de androidApp y no se copian al APK.
