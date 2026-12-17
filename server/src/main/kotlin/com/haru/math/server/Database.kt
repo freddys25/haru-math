@@ -344,8 +344,11 @@ object DatabaseFactory {
         if (databaseUrl == null) {
             return InMemoryUserProgressStore()
         }
+        val parsed = parseDatabaseUrl(databaseUrl)
         val config = HikariConfig().apply {
-            jdbcUrl = toJdbcUrl(databaseUrl)
+            jdbcUrl = parsed.jdbcUrl
+            parsed.username?.let { username = it }
+            parsed.password?.let { password = it }
             driverClassName = "org.postgresql.Driver"
             maximumPoolSize = 5
             minimumIdle = 1
@@ -354,6 +357,36 @@ object DatabaseFactory {
         }
         val dataSource = HikariDataSource(config)
         return JdbcUserProgressStore(dataSource).also { it.initialize() }
+    }
+
+    internal data class ParsedJdbcConfig(
+        val jdbcUrl: String,
+        val username: String? = null,
+        val password: String? = null,
+    )
+
+    internal fun parseDatabaseUrl(raw: String): ParsedJdbcConfig {
+        val trimmed = raw.trim()
+        if (trimmed.startsWith("jdbc:")) return ParsedJdbcConfig(trimmed)
+        val normalized = trimmed
+            .replaceFirst("postgres://", "postgresql://")
+        val uri = runCatching { java.net.URI(normalized) }.getOrNull()
+            ?: return ParsedJdbcConfig(toJdbcUrl(trimmed))
+        val userInfo = uri.userInfo
+        val (user, pass) = if (!userInfo.isNullOrBlank() && ':' in userInfo) {
+            val idx = userInfo.indexOf(':')
+            userInfo.substring(0, idx) to userInfo.substring(idx + 1)
+        } else {
+            userInfo?.takeIf { it.isNotBlank() } to null
+        }
+        val portPart = if (uri.port > 0) ":${uri.port}" else ""
+        val pathPart = uri.rawPath.orEmpty()
+        val queryPart = uri.rawQuery?.let { "?$it" }.orEmpty()
+        return ParsedJdbcConfig(
+            jdbcUrl = "jdbc:postgresql://${uri.host}$portPart$pathPart$queryPart",
+            username = user,
+            password = pass,
+        )
     }
 
     internal fun toJdbcUrl(raw: String): String {
