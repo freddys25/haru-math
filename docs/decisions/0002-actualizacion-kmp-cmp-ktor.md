@@ -50,7 +50,7 @@ Aprobar la actualización controlada del stack multiplataforma antes de iniciar 
 
 ### Riesgos y Mitigaciones
 
-- **Riesgo de regresiones en Compose Android o pruebas unitarias:** ejecutar la matriz completa antes y después del salto (`:shared:allTests`, `:app:testDebugUnitTest` / `:androidApp:assembleDebug`, `:webApp:compileKotlinWasmJs`, `:server:test`).
+- **Riesgo de regresiones en Compose Android o pruebas unitarias:** ejecutar la matriz completa antes y después del salto (`:shared:testDebugUnitTest`, `:androidApp:testDebugUnitTest`, `:androidApp:assembleDebug`, `:webApp:compileKotlinWasmJs`, `:server:test`).
 - **Riesgo en interop Wasm:** adaptar las funciones JS/Promise a las APIs de Kotlin `2.x` (`ExperimentalWasmInterop`) y validar con `:shared:wasmJsTest` y navegador real.
 - **Riesgo de recursos/fuentes/assets en CMP:** probar carga de sprites PNG y assets del avatar tanto en APK como en navegador Wasm antes de retirar código Android heredado.
 
@@ -63,8 +63,8 @@ Aprobar la actualización controlada del stack multiplataforma antes de iniciar 
 
 ## Verificación Requerida para Aprobar el Cambio
 
-- `./gradlew :shared:allTests` en verde (`android` y `wasmJs`).
-- `./gradlew :app:testDebugUnitTest :app:assembleDebug` (o `:androidApp:assembleDebug` tras F3) en verde.
+- `./gradlew :shared:testDebugUnitTest` en verde.
+- `./gradlew :androidApp:testDebugUnitTest :androidApp:assembleDebug` en verde.
 - `./gradlew :webApp:compileKotlinWasmJs` en verde.
 - `./gradlew :server:test` en verde.
 - Dictamen explícito de `@qa_engineer` y `@security_engineer`.

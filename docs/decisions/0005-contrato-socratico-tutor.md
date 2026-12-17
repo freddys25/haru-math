@@ -77,7 +77,7 @@ vuelva de el. Un texto libre es dificil de validar de forma determinista.
 
 ## Verificacion requerida
 
-- `./gradlew.bat :shared:allTests :server:test :app:testDebugUnitTest :app:assembleDebug :webApp:compileKotlinWasmJs`
+- `./gradlew.bat :shared:testDebugUnitTest :server:test :androidApp:testDebugUnitTest :androidApp:assembleDebug :webApp:compileKotlinWasmJs`
   en verde.
 - `SocraticPromptTest` y `TutorJsonSchemaTest` sin fallos.
 - Dictamen favorable de `@qa_engineer` y de `@security_engineer`.

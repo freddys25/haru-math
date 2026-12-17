@@ -1,8 +1,8 @@
 # Entorno de compilacion reproducible (F0)
 
 Documento operativo para reproducir el build de Haru Math desde un clon limpio.
-Aplica a la etapa actual de modulo unico `:app`; a partir de F1 se anadiran los
-modulos `:shared`, `:androidApp`, `:webApp` y `:server`.
+Aplica a la estructura multi-modulo vigente: `:shared`, `:androidApp`, `:webApp`
+y `:server`.
 
 ## 1. Requisitos
 
@@ -12,11 +12,11 @@ modulos `:shared`, `:androidApp`, `:webApp` y `:server`.
 | Gradle | 8.7 (wrapper versionado) | `gradle/wrapper/gradle-wrapper.properties` |
 | Android Gradle Plugin | 8.5.2 | `build.gradle.kts` |
 | Kotlin | 1.9.24 | `build.gradle.kts` |
-| Compose | 1.6.8 | `app/build.gradle.kts` |
-| Compose Compiler | 1.5.14 | `app/build.gradle.kts` |
+| Compose | 1.6.8 | `androidApp/build.gradle.kts` |
+| Compose Compiler | 1.5.14 | `androidApp/build.gradle.kts` |
 | Android SDK Platform | 34 | SDK Manager |
 | Android Build-Tools | 34.0.0 | SDK Manager |
-| minSdk / targetSdk / compileSdk | 26 / 34 / 34 | `app/build.gradle.kts` |
+| minSdk / targetSdk / compileSdk | 26 / 34 / 34 | `androidApp/build.gradle.kts` |
 
 JDK 17 es la linea base. Gradle 8.7 y AGP 8.5.2 tambien pueden ejecutarse con
 JDK 21, pero cualquier verificacion que se registre como F0 debe indicar la
@@ -163,14 +163,14 @@ indica en la seccion 3 y ejecuta:
 
 ```bash
 ./gradlew --version
-./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon --console=plain
+./gradlew :androidApp:testDebugUnitTest :androidApp:assembleDebug --no-daemon --console=plain
 ```
 
 En Windows:
 
 ```powershell
 .\gradlew.bat --version
-.\gradlew.bat :app:testDebugUnitTest :app:assembleDebug --no-daemon --console=plain
+.\gradlew.bat :androidApp:testDebugUnitTest :androidApp:assembleDebug --no-daemon --console=plain
 ```
 
 `./gradlew --version` debe informar Gradle 8.7 y la JVM configurada. El build
@@ -178,9 +178,9 @@ debe terminar con `BUILD SUCCESSFUL` y generar:
 
 | Artefacto | Ruta |
 | --- | --- |
-| APK de debug | `app/build/outputs/apk/debug/app-debug.apk` |
-| Reporte HTML de pruebas | `app/build/reports/tests/testDebugUnitTest/index.html` |
-| Resultados XML de pruebas | `app/build/test-results/testDebugUnitTest/` |
+| APK de debug | `androidApp/build/outputs/apk/debug/androidApp-debug.apk` |
+| Reporte HTML de pruebas | `androidApp/build/reports/tests/testDebugUnitTest/index.html` |
+| Resultados XML de pruebas | `androidApp/build/test-results/testDebugUnitTest/` |
 
 La primera ejecucion descarga dependencias de Gradle y Maven. No requiere
 claves reales de Gemini ni de ElevenLabs. Las dependencias opcionales de ML Kit
@@ -191,16 +191,14 @@ y TFLite siguen desactivadas por defecto.
 | Combinacion | Estado | Evidencia |
 | --- | --- | --- |
 | Gradle 8.7 + AGP 8.5.2 | Coherente; AGP 8.5 exige Gradle 8.7 o superior y JDK 17 | `gradle-wrapper.properties`, `build.gradle.kts` |
-| Kotlin 1.9.24 + Compose Compiler 1.5.14 | Coherente; es el compilador publicado para Kotlin 1.9.24 | `build.gradle.kts`, `app/build.gradle.kts` |
-| Compose 1.6.8 (runtime, UI, material) | Coherente; version explicita sin BOM | `app/build.gradle.kts` |
-| Java 17 source/target + jvmTarget 17 | Coherente con el JDK de la linea base | `app/build.gradle.kts` |
-| SDK 34 + Build-Tools 34.0.0 | Coherente con `compileSdk 34` | `app/build.gradle.kts` |
+| Kotlin 1.9.24 + Compose Compiler 1.5.14 | Coherente; es el compilador publicado para Kotlin 1.9.24 | `build.gradle.kts`, `androidApp/build.gradle.kts` |
+| Compose 1.6.8 (runtime, UI, material) | Coherente; version explicita sin BOM | `androidApp/build.gradle.kts` |
+| Java 17 source/target + jvmTarget 17 | Coherente con el JDK de la linea base | `androidApp/build.gradle.kts` |
+| SDK 34 + Build-Tools 34.0.0 | Coherente con `compileSdk 34` | `androidApp/build.gradle.kts` |
 
-No existe hoy `gradle/libs.versions.toml`: las versiones se declaran en los
-archivos anteriores. Si se introduce un catalogo de versiones, debe conservar
-estos valores y actualizar esta tabla en el mismo cambio. Un cambio de Kotlin,
-AGP o Compose requiere ADR en `docs/decisions/` segun
-`.antigravity/conventions.md`.
+Las versiones compartidas se declaran en `gradle/libs.versions.toml` y en los
+archivos Gradle anteriores. Un cambio de Kotlin, AGP o Compose requiere ADR en
+`docs/decisions/` segun `docs/governance/conventions.md`.
 
 ## 7. Etiqueta de linea base
 
@@ -210,7 +208,7 @@ verificacion completa. Nunca sobre un arbol de trabajo sucio.
 ```bash
 git status --short
 git log -1 --format="%H %s"
-./gradlew :app:testDebugUnitTest :app:assembleDebug --no-daemon --console=plain
+./gradlew :androidApp:testDebugUnitTest :androidApp:assembleDebug --no-daemon --console=plain
 git tag -a f0-linea-base -m "F0: linea base verificada"
 git show --no-patch --format="%H%n%d%n%s" f0-linea-base
 git tag --list f0-linea-base
@@ -228,7 +226,7 @@ historial compartido.
 | `SDK location not found` | `ANDROID_HOME` vacio y sin `local.properties` | Configurar `ANDROID_HOME` o crear `local.properties` |
 | `Unsupported class file major version` | JVM distinta a la soportada | Usar JDK 17 |
 | `Permission denied: ./gradlew` | Falta bit de ejecucion | `chmod +x gradlew` |
-| Dependencias corruptas | Cache local inconsistente | `./gradlew --stop` y borrar solo `.gradle/` y `app/build/` |
+| Dependencias corruptas | Cache local inconsistente | `./gradlew --stop` y borrar solo `.gradle/` y `androidApp/build/` |
 
 ## 9. Registro de verificacion
 
@@ -263,7 +261,7 @@ seccion 9.
 
 ## 10. Referencias
 
-- `.antigravity/multiplataforma.md`: fases F0 a F8 y criterio de salida de F0.
-- `.antigravity/security.md`: gestion de claves y secretos.
-- `.antigravity/conventions.md`: versiones, Git y documentacion.
-- `.antigravity/agents/devops_engineer.md`: jurisdiccion de build y CI.
+- `docs/governance/multiplataforma.md`: fases F0 a F8 y criterio de salida de F0.
+- `docs/governance/security.md`: gestion de claves y secretos.
+- `docs/governance/conventions.md`: versiones, Git y documentacion.
+- `.opencode/agents/devops_engineer.md`: jurisdiccion de build y CI.
