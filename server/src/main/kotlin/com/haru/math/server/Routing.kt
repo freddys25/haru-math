@@ -1,5 +1,7 @@
 ﻿package com.haru.math.server
 
+import com.haru.math.server.audio.CacheStatus
+import com.haru.math.server.audio.TtsAudioCache
 import io.ktor.client.*
 import io.ktor.client.engine.*
 import io.ktor.client.engine.cio.*
@@ -364,6 +366,7 @@ fun Application.configureRouting(
     httpClient: HttpClient = sharedHttpClient,
     secrets: BffSecrets = Secrets,
     userProgressStore: UserProgressStore = InMemoryUserProgressStore(),
+    ttsCache: TtsAudioCache? = null,
 ) {
     routing {
         get("/health") {
@@ -525,31 +528,64 @@ fun Application.configureRouting(
                     return@post
                 }
 
-                val key = secrets.elevenLabsApiKey()
-                if (key == null) {
+                val apiKey = secrets.elevenLabsApiKey()
+                if (apiKey == null) {
                     call.respond(HttpStatusCode.ServiceUnavailable, mapOf("error" to "servicio no disponible"))
                     return@post
                 }
 
                 val voiceId = secrets.elevenLabsVoiceId() ?: "JBFqnCBsd6RMkjVDRZzb"
+                val modelId = secrets.elevenLabsModelId()
+                val cache = ttsCache ?: TtsAudioCache()
+                val cacheKey = cache.generateKey(textoSanitizado, voiceId, modelId, body.emocion)
+
+                // Check cache
+                val cached = cache.get(cacheKey)
+                if (cached != null) {
+                    call.response.headers.append("X-Haru-Tts-Cache", CacheStatus.HIT.name)
+                    call.respondBytes(cached.first, cached.second)
+                    return@post
+                }
+
                 val payload = ElevenLabsTtsPayload(
                     text = textoSanitizado,
-                    model_id = secrets.elevenLabsModelId(),
+                    model_id = modelId,
                 )
                 try {
                     val response = httpClient.post("https://api.elevenlabs.io/v1/text-to-speech/$voiceId") {
-                        header("xi-api-key", key)
+                        header("xi-api-key", apiKey)
                         header(HttpHeaders.Accept, "audio/mpeg")
                         contentType(ContentType.Application.Json)
                         setBody(bffJson.encodeToString(payload))
                     }
                     if (!response.status.isSuccess()) {
+                        call.response.headers.append("X-Haru-Tts-Cache", CacheStatus.MISS.name)
                         call.respond(HttpStatusCode.BadGateway, mapOf("error" to "tts remoto no disponible"))
                         return@post
                     }
                     val audioBytes = response.bodyAsBytes()
-                    call.respondBytes(audioBytes, ContentType.Audio.MPEG)
-                } catch (_: Exception) {
+                    val responseContentType = ContentType.Audio.MPEG
+
+                    // BYPASS if audio is empty or exceeds max entry size (512KB default)
+                    val maxEntryBytes = 512 * 1024 // 512KB default from TtsAudioCache
+                    if (audioBytes.isEmpty()) {
+                        call.response.headers.append("X-Haru-Tts-Cache", CacheStatus.BYPASS.name)
+                        call.respond(HttpStatusCode.BadGateway, mapOf("error" to "audio vacio del proveedor"))
+                        return@post
+                    }
+                    if (audioBytes.size > maxEntryBytes) {
+                        call.response.headers.append("X-Haru-Tts-Cache", CacheStatus.BYPASS.name)
+                        call.respond(HttpStatusCode.BadGateway, mapOf("error" to "audio sobredimensionado"))
+                        return@post
+                    }
+
+                    // Store in cache synchronously before responding
+                    cache.put(cacheKey, audioBytes, responseContentType)
+
+                    call.response.headers.append("X-Haru-Tts-Cache", CacheStatus.MISS.name)
+                    call.respondBytes(audioBytes, responseContentType)
+                } catch (e: Exception) {
+                    call.response.headers.append("X-Haru-Tts-Cache", CacheStatus.BYPASS.name)
                     call.respond(HttpStatusCode.BadGateway, mapOf("error" to "error en proxy tts"))
                 }
             }
