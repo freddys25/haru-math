@@ -103,7 +103,7 @@ class TutorPersonalityMemoryTest {
     @Test
     fun `tutor with session loads memory and updates a short note`() = testApplication {
         val store = InMemoryUserProgressStore()
-        val auth = store.login("memory_user", "1234")
+        val auth = store.register("memory_user", "1234")
         val semilla = "Dificultad reciente: conteo en nivel 1; conviene dar pistas pequenas."
         assertTrue(store.updateLearningNotes(auth.token, semilla))
 

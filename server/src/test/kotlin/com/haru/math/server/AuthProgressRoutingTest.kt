@@ -25,7 +25,60 @@ class AuthProgressRoutingTest {
     private fun testJson() = Json { ignoreUnknownKeys = true }
 
     @Test
-    fun `login registers new user and returns token`() = testApplication {
+    fun `register creates new user and returns token`() = testApplication {
+        val store = InMemoryUserProgressStore()
+        application {
+            configurePlugins()
+            configureRouting(secrets = object : BffSecrets {
+                override fun geminiApiKey(): String? = null
+                override fun geminiModel(): String = "gemini-flash-lite-latest"
+                override fun elevenLabsApiKey(): String? = null
+                override fun elevenLabsVoiceId(): String? = null
+                override fun elevenLabsModelId(): String = "eleven_flash_v2_5"
+            }, userProgressStore = store)
+        }
+
+        val response = client.post("/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"username":"haru_kid","pin":"1234"}""")
+        }
+
+        assertEquals(HttpStatusCode.Created, response.status)
+        val body = testJson().parseToJsonElement(response.bodyAsText()).jsonObject
+        assertEquals("haru_kid", body["username"]?.jsonPrimitive?.content)
+        assertTrue((body["userId"]?.jsonPrimitive?.long ?: 0L) > 0L)
+        assertTrue(!body["token"]?.jsonPrimitive?.content.isNullOrBlank())
+    }
+
+    @Test
+    fun `register rejects duplicate username`() = testApplication {
+        val store = InMemoryUserProgressStore()
+        application {
+            configurePlugins()
+            configureRouting(secrets = object : BffSecrets {
+                override fun geminiApiKey(): String? = null
+                override fun geminiModel(): String = "gemini-flash-lite-latest"
+                override fun elevenLabsApiKey(): String? = null
+                override fun elevenLabsVoiceId(): String? = null
+                override fun elevenLabsModelId(): String = "eleven_flash_v2_5"
+            }, userProgressStore = store)
+        }
+
+        val first = client.post("/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"username":"player1","pin":"4321"}""")
+        }
+        assertEquals(HttpStatusCode.Created, first.status)
+
+        val duplicate = client.post("/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"username":"player1","pin":"4321"}""")
+        }
+        assertEquals(HttpStatusCode.Conflict, duplicate.status)
+    }
+
+    @Test
+    fun `login rejects non-existent user`() = testApplication {
         val store = InMemoryUserProgressStore()
         application {
             configurePlugins()
@@ -40,14 +93,10 @@ class AuthProgressRoutingTest {
 
         val response = client.post("/auth/login") {
             contentType(ContentType.Application.Json)
-            setBody("""{"username":"haru_kid","pin":"1234"}""")
+            setBody("""{"username":"nonexistent","pin":"1234"}""")
         }
 
-        assertEquals(HttpStatusCode.OK, response.status)
-        val body = testJson().parseToJsonElement(response.bodyAsText()).jsonObject
-        assertEquals("haru_kid", body["username"]?.jsonPrimitive?.content)
-        assertTrue((body["userId"]?.jsonPrimitive?.long ?: 0L) > 0L)
-        assertTrue(!body["token"]?.jsonPrimitive?.content.isNullOrBlank())
+        assertEquals(HttpStatusCode.Unauthorized, response.status)
     }
 
     @Test
@@ -64,12 +113,14 @@ class AuthProgressRoutingTest {
             }, userProgressStore = store)
         }
 
-        val created = client.post("/auth/login") {
+        // First register the user
+        val created = client.post("/auth/register") {
             contentType(ContentType.Application.Json)
             setBody("""{"username":"player1","pin":"4321"}""")
         }
-        assertEquals(HttpStatusCode.OK, created.status)
+        assertEquals(HttpStatusCode.Created, created.status)
 
+        // Then login with valid pin
         val valid = client.post("/auth/login") {
             contentType(ContentType.Application.Json)
             setBody("""{"username":"player1","pin":"4321"}""")
@@ -78,6 +129,7 @@ class AuthProgressRoutingTest {
         val validBody = testJson().parseToJsonElement(valid.bodyAsText()).jsonObject
         assertEquals("player1", validBody["username"]?.jsonPrimitive?.content)
 
+        // Login with invalid pin
         val invalid = client.post("/auth/login") {
             contentType(ContentType.Application.Json)
             setBody("""{"username":"player1","pin":"9999"}""")
@@ -102,12 +154,21 @@ class AuthProgressRoutingTest {
         val unauthorized = client.get("/progress")
         assertEquals(HttpStatusCode.Unauthorized, unauthorized.status)
 
+        // Register and then login
+        val register = client.post("/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"username":"kid2","pin":"1111"}""")
+        }
+        val registerBody = testJson().parseToJsonElement(register.bodyAsText()).jsonObject
+        var token = registerBody["token"]?.jsonPrimitive?.content ?: error("token faltante")
+
+        // Also login to get a fresh token
         val login = client.post("/auth/login") {
             contentType(ContentType.Application.Json)
             setBody("""{"username":"kid2","pin":"1111"}""")
         }
         val loginBody = testJson().parseToJsonElement(login.bodyAsText()).jsonObject
-        val token = loginBody["token"]?.jsonPrimitive?.content ?: error("token faltante")
+        token = loginBody["token"]?.jsonPrimitive?.content ?: error("token faltante")
 
         val save = client.post("/progress") {
             contentType(ContentType.Application.Json)
@@ -129,5 +190,44 @@ class AuthProgressRoutingTest {
         assertEquals(120, readBody["xp"]?.jsonPrimitive?.int)
         assertEquals(3, readBody["streak"]?.jsonPrimitive?.int)
         assertEquals(2, readBody["completedLevels"]?.jsonArray?.size)
+    }
+
+    @Test
+    fun `logout invalidates session`() = testApplication {
+        val store = InMemoryUserProgressStore()
+        application {
+            configurePlugins()
+            configureRouting(secrets = object : BffSecrets {
+                override fun geminiApiKey(): String? = null
+                override fun geminiModel(): String = "gemini-flash-lite-latest"
+                override fun elevenLabsApiKey(): String? = null
+                override fun elevenLabsVoiceId(): String? = null
+                override fun elevenLabsModelId(): String = "eleven_flash_v2_5"
+            }, userProgressStore = store)
+        }
+
+        // Register and login
+        client.post("/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"username":"logoutuser","pin":"1234"}""")
+        }
+        val login = client.post("/auth/login") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"username":"logoutuser","pin":"1234"}""")
+        }
+        val loginBody = testJson().parseToJsonElement(login.bodyAsText()).jsonObject
+        val token = loginBody["token"]?.jsonPrimitive?.content ?: error("token faltante")
+
+        // Logout
+        val logout = client.post("/auth/logout") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+        }
+        assertEquals(HttpStatusCode.OK, logout.status)
+
+        // Token should be invalid now
+        val invalidAccess = client.get("/progress") {
+            header("X-Haru-Session", token)
+        }
+        assertEquals(HttpStatusCode.Unauthorized, invalidAccess.status)
     }
 }

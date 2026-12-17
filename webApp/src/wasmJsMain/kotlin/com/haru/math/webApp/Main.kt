@@ -55,13 +55,46 @@ private fun WebApp() {
     var offlineMode by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isRegisterMode by remember { mutableStateOf(false) }
     val progress = remember { InMemoryProgressRepository() }
     val curriculum = remember { CurriculumRepository(progress) }
     val mapViewModel = remember { MapViewModel(curriculum = curriculum, progress = progress, scope = scope) }
     var route by remember { mutableStateOf<WebRoute>(WebRoute.Map) }
 
+    // Auto-save progress every 30 seconds when logged in
+    LaunchedEffect(sessionToken) {
+        while (true) {
+            val token = sessionToken ?: break
+            val progressSnapshot = progress.completed().toList()
+            client.saveProgress(
+                token = token,
+                progress = com.haru.math.data.UserProgressDto(completedLevels = progressSnapshot),
+            )
+            kotlinx.coroutines.delay(30_000)
+        }
+    }
+
     if (sessionToken == null && !offlineMode) {
         LoginScreen(
+            onRegister = { username, pin ->
+                errorMessage = null
+                isLoading = true
+                scope.launch {
+                    val result = client.register(username, pin)
+                    result.onSuccess { login ->
+                        sessionToken = login.token
+                        client.getProgress(login.token).onSuccess { dto ->
+                            progress.replaceAll(dto.completedLevels)
+                            mapViewModel.refresh()
+                        }
+                        offlineMode = false
+                        route = WebRoute.Map
+                    }.onFailure {
+                        errorMessage = "No se pudo crear la cuenta. El nombre de usuario podria estar en uso."
+                    }
+                    isLoading = false
+                }
+            },
             onLogin = { username, pin ->
                 errorMessage = null
                 isLoading = true
@@ -87,8 +120,10 @@ private fun WebApp() {
                 offlineMode = true
                 route = WebRoute.Map
             },
+            onToggleMode = { isRegisterMode = !isRegisterMode },
             isLoading = isLoading,
             errorMessage = errorMessage,
+            isRegisterMode = isRegisterMode,
         )
         return
     }

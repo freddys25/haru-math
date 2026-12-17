@@ -373,6 +373,29 @@ fun Application.configureRouting(
             call.respond(mapOf("status" to "ok"))
         }
         rateLimit(RateLimitName("default")) {
+            post("/auth/register") {
+                val body = runCatching { call.receive<LoginRequest>() }.getOrElse {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "solicitud invalida"))
+                    return@post
+                }
+                val username = normalizeUsername(body.username)
+                val pin = body.pin?.trim().orEmpty()
+                if (!isValidUsername(username) || !isValidPin(pin)) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "credenciales invalidas"))
+                    return@post
+                }
+                val auth = runCatching { userProgressStore.register(username, pin) }.getOrElse {
+                    val message = it.message?.lowercase()
+                    if (message?.contains("ya existe") == true) {
+                        call.respond(HttpStatusCode.Conflict, mapOf("error" to "nombre de usuario ya existe"))
+                    } else {
+                        call.respond(HttpStatusCode.BadRequest, mapOf("error" to "credenciales invalidas"))
+                    }
+                    return@post
+                }
+                call.respond(HttpStatusCode.Created, LoginResponse(auth.userId, auth.username, auth.token))
+            }
+
             post("/auth/login") {
                 val body = runCatching { call.receive<LoginRequest>() }.getOrElse {
                     call.respond(HttpStatusCode.BadRequest, mapOf("error" to "solicitud invalida"))
@@ -389,6 +412,20 @@ fun Application.configureRouting(
                     return@post
                 }
                 call.respond(HttpStatusCode.OK, LoginResponse(auth.userId, auth.username, auth.token))
+            }
+
+            post("/auth/logout") {
+                val token = call.sessionToken()
+                if (token == null) {
+                    call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "sesion invalida"))
+                    return@post
+                }
+                val removed = userProgressStore.logout(token)
+                if (!removed) {
+                    call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "sesion invalida"))
+                    return@post
+                }
+                call.respond(HttpStatusCode.OK, mapOf("message" to "sesion cerrada"))
             }
 
             get("/progress") {

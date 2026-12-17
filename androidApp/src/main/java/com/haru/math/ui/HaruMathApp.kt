@@ -81,7 +81,18 @@ fun HaruMathApp(container: AppContainer) {
     var offlineMode by remember { mutableStateOf(false) }
     var loginLoading by remember { mutableStateOf(false) }
     var loginError by remember { mutableStateOf<String?>(null) }
+    var isRegisterMode by remember { mutableStateOf(false) }
     val bffClient = remember { BffHttpClient() }
+
+    // Auto-save progress every 30 seconds when logged in
+    LaunchedEffect(sessionToken) {
+        while (true) {
+            val token = sessionToken ?: break
+            val progressSnapshot = container.progress.get()
+            bffClient.saveProgress(token, progressSnapshot.toDto())
+            kotlinx.coroutines.delay(30_000)
+        }
+    }
 
     val completedCount = container.mapViewModel.state.value.completed.size
     val stars = completedCount * 3
@@ -254,6 +265,26 @@ fun HaruMathApp(container: AppContainer) {
             Screen.Login -> {
                 Box(Modifier.fillMaxSize()) {
                     LoginScreen(
+                        onRegister = { username, pin ->
+                            if (loginLoading) return@LoginScreen
+                            loginLoading = true
+                            loginError = null
+                            appScope.launch {
+                                val result = bffClient.register(username, pin)
+                                result.onSuccess { login ->
+                                    sessionToken = login.token
+                                    bffClient.getProgress(login.token).onSuccess { dto ->
+                                        container.progress.replaceAll(dto.completedLevels)
+                                        container.mapViewModel.refresh()
+                                    }
+                                    loginLoading = false
+                                    screen = Screen.Map
+                                }.onFailure {
+                                    loginError = "No se pudo crear la cuenta. El nombre de usuario podria estar en uso."
+                                    loginLoading = false
+                                }
+                            }
+                        },
                         onLogin = { username, pin ->
                             if (loginLoading) return@LoginScreen
                             loginLoading = true
@@ -279,8 +310,10 @@ fun HaruMathApp(container: AppContainer) {
                             loginError = null
                             screen = Screen.Map
                         },
+                        onToggleMode = { isRegisterMode = !isRegisterMode },
                         isLoading = loginLoading,
                         errorMessage = loginError,
+                        isRegisterMode = isRegisterMode,
                         modifier = Modifier.padding(bottom = 112.dp),
                     )
 
