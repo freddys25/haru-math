@@ -18,10 +18,10 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Setup Node.js 20
+      - name: Setup Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
@@ -38,4 +38,4 @@ jobs:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: npx vercel@33.7.0 deploy --prod --yes --token="$VERCEL_TOKEN"
+        run: npx vercel@69.4.0 deploy --prod --yes --token="$VERCEL_TOKEN"
