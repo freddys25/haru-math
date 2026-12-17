@@ -74,6 +74,11 @@ android {
             buildConfigField("String", "DEFAULT_ELEVENLABS_VOICE_ID", androidString(localProperty("HARU_ELEVENLABS_VOICE_ID")))
         }
         release {
+            // Unico APK de release: solo ABIs que soporta el parque de dispositivos
+            // actual. No se usan splits; el contrato OTA espera un solo archivo.
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             // El release jamas lee local.properties: los tres campos existen vacios
             // para que ParentalSettingsStore compile sin embeber claves en el APK.
             buildConfigField("String", "DEBUG_GEMINI_API_KEY", "\"\"")
@@ -153,20 +158,5 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
 }
 
-/**
- * Sincroniza el avatar artesanal de Haru. La ruta tiene dos espacios ("profe haru/haru avatar"),
- * por eso se usa file(...) y nunca una cadena interpolada en un comando shell.
- * Los nombres con espacio se normalizan porque aapt2 no los maneja bien en assets.
- */
-val syncHaruAvatar by tasks.registering(Copy::class) {
-    val source = rootProject.file("haru avatar")
-    from(source)
-    into(layout.projectDirectory.dir("src/main/assets/avatar"))
-    exclude("avatar_engine.js", "README.md")
-    eachFile { path = path.replace(' ', '_') }
-    onlyIf { source.exists() }
-}
-
-tasks.named("preBuild") {
-    dependsOn(syncHaruAvatar)
-}
+// El avatar de produccion usa drawables nodpi (HaruAvatar25D). Los assets crudos de
+// pipeline se gestionan fuera de androidApp y no se copian al APK.

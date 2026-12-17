@@ -9,7 +9,7 @@ App Android nativa (Kotlin + Jetpack Compose) de matemáticas infantil. Sin Goog
 - Núcleo matemático local y determinista; Gemini solo genera pedagogía (nunca calcula).
 
 ## Estado actual
-Proyecto en fase F1 (línea base consolidada KMP). Módulo `:shared` como núcleo Multiplatform, `:app` consumidor, `:webApp` con primer corte visual Compose Multiplatform (pantalla raiz que consume `MapViewModel` y se monta con `ComposeViewport`) y `:server` BFF Ktor. Compilación, pruebas unitarias y render en navegador en verde. La UI completa y la PWA pertenecen a F3/F4 tras la ratificación de ADR-0002.
+Proyecto con línea base KMP consolidada (F1 a F3). Módulo `:shared` como núcleo Multiplatform, `:androidApp` como host Android, `:webApp` con primer corte visual Compose Multiplatform (pantalla raiz que consume `MapViewModel` y se monta con `ComposeViewport`) y `:server` BFF Ktor. Compilación, pruebas unitarias y render en navegador en verde. La UI completa y la PWA se rigen por ADR-0002.
 
 Nota: El servidor MCP stitch está bloqueado por errores de autenticación (401 Unauthorized). Todas las referencias a herramientas `stitch_*` han sido removidas. El flujo de trabajo de diseño UI se delega a `@ui_ux_designer` para que trabaje directamente con los archivos de `shared/commonMain/ui/` y `webApp/src/`.
 
@@ -18,7 +18,7 @@ Nota: El servidor MCP stitch está bloqueado por errores de autenticación (401 
 | Módulo | Responsabilidad |
 | --- | --- |
 | `:shared` | Núcleo KMP: dominio (currículo, matemáticas, tutor, laboratorio, progreso), puertos `expect/actual`, `commonMain`/`androidMain`/`wasmJsMain`/`commonTest` |
-| `:app` | App Android nativa; consume `project(":shared")`; Activity, manifiesto, iconos, firma |
+| `:androidApp` | App Android nativa; consume `project(":shared")`; Activity, manifiesto, iconos, firma |
 | `:webApp` | Target Wasm/JS; entry point Compose Multiplatform, APIs del navegador, PWA |
 | `:server` | BFF Ktor: endpoints `/tutor`, `/tts`, `/health`; custodia de claves, cuotas, CORS, validación. `POST /tutor` responde el contrato socrático `{emocion_avatar, texto_voz, accion_ui, nivel_pista}` |
 
@@ -37,14 +37,14 @@ Nota: El servidor MCP stitch está bloqueado por errores de autenticación (401 
 ## Compilación y verificación
 
 ```bash
-# Matriz actual (F1 con :shared consumido por :app + :webApp + :server)
-./gradlew :shared:allTests :app:testDebugUnitTest :app:assembleDebug :webApp:compileKotlinWasmJs :server:test
-# Complementaria (F3, host Android): :androidApp:testDebugUnitTest
-./gradlew :androidApp:testDebugUnitTest
+# Matriz actual (:shared + :androidApp + :webApp + :server)
+./gradlew :shared:testDebugUnitTest :androidApp:testDebugUnitTest :server:test :webApp:compileKotlinWasmJs --console=plain
+# Ensamblado de variantes Android
+./gradlew :androidApp:assembleDebug :androidApp:assembleRelease --console=plain
 ```
 
-APK debug: `app/build/outputs/apk/debug/app-debug.apk` (62.3 MB).
-APK release: `app/build/outputs/apk/release/app-release-unsigned.apk` (58.9 MB).
+APK debug: `androidApp/build/outputs/apk/debug/androidApp-debug.apk` (62.773.968 bytes, 59,87 MiB).
+APK release: `androidApp/build/outputs/apk/release/androidApp-release.apk` (21.296.950 bytes, 20,31 MiB; sin firmar si no hay keystore local).
 
 ## Despliegue Web (Wasm + PWA)
 - El target web se compila con `:webApp:compileKotlinWasmJs`.
@@ -57,18 +57,18 @@ APK release: `app/build/outputs/apk/release/app-release-unsigned.apk` (58.9 MB).
 ## Verificación completa (matriz de calidad)
 
 ```bash
-# Matriz completa (shared + app + web + server)
-./gradlew :shared:allTests :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease :webApp:compileKotlinWasmJs :server:test
+# Matriz completa (shared + androidApp + web + server)
+./gradlew :shared:testDebugUnitTest :androidApp:testDebugUnitTest :androidApp:assembleDebug :androidApp:assembleRelease :webApp:compileKotlinWasmJs :server:test --console=plain
 ```
 
 Todos los checks pasan:
-- `:shared:allTests` - Tests de dominio y commonTest ✓
-- `:app:testDebugUnitTest` - Tests unitarios Android ✓
-- `:app:assembleDebug` - APK debug 62.3 MB ✓
-- `:app:assembleRelease` - APK release unsigned 58.9 MB ✓
-- `:webApp:compileKotlinWasmJs` - Compilación Wasm ✓
-- `:server:test` - Tests del BFF Ktor ✓
-- `:webApp:wasmJsBrowserDevelopmentRun` - Servidor de desarrollo en localhost:8080 ✓
+- `:shared:testDebugUnitTest` - Tests de dominio y commonTest - OK
+- `:androidApp:testDebugUnitTest` - Tests unitarios Android - OK
+- `:androidApp:assembleDebug` - APK debug 59,87 MiB - OK
+- `:androidApp:assembleRelease` - APK release 20,31 MiB (sin firmar localmente) - OK
+- `:webApp:compileKotlinWasmJs` - Compilación Wasm - OK
+- `:server:test` - Tests del BFF Ktor - OK
+- `:webApp:wasmJsBrowserDevelopmentRun` - Servidor de desarrollo en localhost:8080 - OK
 
 ## Arquitectura del Servidor BFF (Ktor) y Gestión de Ciclo de Vida del HttpClient
 
@@ -98,7 +98,7 @@ con AES-GCM y Android Keystore; el PIN se guarda como SHA-256 con sal.
 ## Integraciones opcionales
 
 - **Live2D:** añade `*.model3.json`, `*.moc3` y los scripts del runtime Cubism en
-  `app/src/main/assets/avatar/`. El detector los carga como avatar principal; si falla, se usa el rig PNG.
+  `androidApp/src/main/assets/avatar/`. El detector los carga como avatar principal; si falla, se usa el rig PNG.
 - **Vosk:** `com.alphacephei:vosk-android:0.3.47` ya está incluido (sin GMS).
   `VoskVoiceListener` descomprime `vosk-model-small-es-0.42` en
   `context.filesDir/vosk-model-es` con `StorageService.unpack` si está en assets, o lo descarga
@@ -126,10 +126,10 @@ con AES-GCM y Android Keystore; el PIN se guarda como SHA-256 con sal.
   coral `#FF4B4B`, púrpura `#CE82FF`, azul profundo `#2B70C9`, fondo `#F7F9FA`.
 - `HaruEmotion` incluye `celebracion_nivel` para el cierre de nivel/cofre.
 
-## Anexo: importación automática del avatar 2.5D
+## Anexo: assets del avatar 2.5D
 
-La tarea Gradle `syncHaruAvatar` (enganchada a `preBuild`) copia **todo** el contenido de
-`haru avatar/` —ruta con espacios— en `app/src/main/assets/avatar/` antes de compilar.
+Los assets del avatar se versionan directamente en `androidApp/src/main/assets/avatar/`.
+La tarea `syncHaruAvatar` fue retirada; ya no hay copia automática desde `haru avatar/`.
 Los nombres con espacio se normalizan (`text 1.png` → `text_1.png`) para aapt2.
 
 Orden de selección en `HaruAvatarCornerWidget` (145 × 165.dp, esquina inferior derecha):

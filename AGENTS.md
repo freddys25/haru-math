@@ -14,7 +14,7 @@
 | `minSdk` / `targetSdk` / `compileSdk` | 26 / 34 / 34 |
 | Kotlin / AGP / Compose | 1.9.24 / 8.5.2 / 1.6.8 |
 | JDK | 17 |
-| Build | Gradle Kotlin DSL; hoy `:shared` + `:app` + `:webApp` + `:server`, objetivo tras F3 `:shared` + `:androidApp` + `:webApp` + `:server` |
+| Build | Gradle Kotlin DSL: `:shared` + `:androidApp` + `:webApp` + `:server` |
 | Plataformas objetivo | Android nativo y Web (Wasm) con Kotlin Multiplatform + Compose Multiplatform |
 | Servidor | Ktor (BFF que custodia claves y aplica cuotas) |
 | Repositorio remoto | `https://github.com/freddys25/haru-math.git` (rama `main`) |
@@ -35,7 +35,7 @@
 
 ## 2. Matriz de Identidad y Roles
 
-Cada agente opera dentro de su jurisdicción y no invade la de otro. Los perfiles completos viven en `.antigravity/agents/`.
+Cada agente opera dentro de su jurisdicción y no invade la de otro. Los perfiles operativos viven en `.opencode/agents/`; el espejo histórico permanece en `.antigravity/agents/`.
 
 | Rol | Jurisdicción | Rutas principales |
 | --- | --- | --- |
@@ -48,7 +48,7 @@ Cada agente opera dentro de su jurisdicción y no invade la de otro. Los perfile
 | `@ai_voice_engineer` | Tutor Gemini, TTS, STT, orquestación de voz | `data/tutor/`, `data/voice/`, `domain/tutor/`, `state/VoiceConversationController.kt` |
 | `@graphics_engineer` | Canvas procedural, tinta, avatar 2.5D, Live2D | `graphics/`, `ui/avatar/`, `data/avatar/` |
 | `@ui_ux_designer` | Sistema visual gamificado, paleta, componentes, mapas y pantallas | `ui/components/`, `ui/theme/`, `ui/map/`, `ui/screens/`, `ui/onboarding/` (capa visual) |
-| `@qa_engineer` | Pruebas unitarias, hooks de QA en dispositivo, certificación | `app/src/test/`, `scripts/qa_*`, `ui/QaTags.kt`, `debug/` |
+| `@qa_engineer` | Pruebas unitarias, hooks de QA en dispositivo, certificación | `androidApp/src/test/`, `scripts/qa_*`, `ui/QaTags.kt`, `debug/` |
 | `@security_engineer` | Claves, Keystore, PIN, red, manifiesto, permisos | `data/security/`, `data/settings/`, `AndroidManifest.xml`, `build.gradle.kts` (secretos) |
 | `@devops_engineer` | Git/GitHub, Gradle, CI, releases, higiene de secretos | `.github/`, Gradle wrapper, `local.properties` |
 | `@technical_writer` | README, specs, documentación técnica y de usuario | `README.md`, `docs/`, `board_qa_report.md` |
@@ -64,30 +64,32 @@ Cada agente opera dentro de su jurisdicción y no invade la de otro. Los perfile
 1. **CERO EMOJIS (0%).** Prohibido en código, comentarios, commits, documentación, UI y respuestas técnicas. La UI usa iconos vectoriales o arte procedural, nunca emojis.
 2. **DELEGACIÓN DEL ORQUESTADOR.** `@orquestador` piensa, planifica y emite directivas en bloques markdown copy-pasteables (````markdown @agente ...````) con casos de uso numerados, criterios de aceptación y rutas completas. Tiene prohibido escribir o modificar código directamente.
 3. **CONSULTA CANÓNICA PREVIA.** Antes de cambiar un dominio, el agente debe leer:
-   - `.antigravity/architecture.md`
-   - `.antigravity/conventions.md`
-   - `.antigravity/security.md`
-   - `.antigravity/flujos_de_trabajo_modulos.md`
-   - `.antigravity/laboratorio_local.md`
-   - `.antigravity/multiplataforma.md`
-   - `.antigravity/skills.md`
-   - `.antigravity/agents/<rol>.md`
+   - `docs/governance/architecture.md`
+   - `docs/governance/conventions.md`
+   - `docs/governance/security.md`
+   - `docs/governance/flujos_de_trabajo_modulos.md`
+   - `docs/governance/laboratorio_local.md`
+   - `docs/governance/multiplataforma.md`
+   - `docs/governance/skills.md`
+   - `.opencode/agents/<rol>.md`
    - ADR vigentes en `docs/decisions/`
+
+   `.antigravity/` se mantiene como espejo de compatibilidad porque `.opencode/` lo referencia; no se usa como fuente canónica.
 4. **VERIFICACIÓN OBLIGATORIA.** Todo cambio debe ejecutar la matriz que corresponda a su alcance:
    ```bash
-   # Estado actual (:shared integrado con :app, + :webApp y :server)
-   ./gradlew :shared:allTests :app:testDebugUnitTest :app:assembleDebug :webApp:compileKotlinWasmJs :server:test
-   # Objetivo tras F3 (:app migrado a :androidApp)
-   ./gradlew :shared:allTests :androidApp:assembleDebug :webApp:compileKotlinWasmJs :server:test
+   # Matriz actual (:shared + :androidApp + :webApp + :server)
+   ./gradlew :shared:testDebugUnitTest :androidApp:testDebugUnitTest :server:test :webApp:compileKotlinWasmJs --console=plain
+   # Ensamblado de variantes Android
+   ./gradlew :androidApp:assembleDebug :androidApp:assembleRelease --console=plain
    ```
    El reporte de `@qa_engineer` es requisito para cerrar una funcionalidad.
 5. **SECRETOS FUERA DEL REPOSITORIO.** Las claves de Gemini y ElevenLabs viven en `local.properties` (ignorado por Git) o se capturan en la app. Prohibido commitear claves, tokens, keystores o `local.properties`. Prohibido registrarlas en logs.
 6. **SIN GOOGLE PLAY SERVICES POR DEFECTO.** Ninguna dependencia nueva puede arrastrar GMS de forma implícita. ML Kit/TFLite solo detrás de `-PenableMlKitInk=true` o `-PenableTfliteInk=true`.
-7. **DETERMINISMO Y PRUEBAS.** El dominio usa semillas explícitas (`Random(seed)`) y no depende de reloj, red ni estado global. Todo cambio de dominio agrega o ajusta pruebas en `app/src/test/` (hoy) y en `shared/src/commonTest/` (desde F1).
+7. **DETERMINISMO Y PRUEBAS.** El dominio usa semillas explícitas (`Random(seed)`) y no depende de reloj, red ni estado global. Todo cambio de dominio agrega o ajusta pruebas en `androidApp/src/test/` y en `shared/src/commonTest/`.
 8. **CERO CÁLCULO EN EL TUTOR.** Gemini no recibe la respuesta correcta ni la produce. El contexto matemático lo construye `HaruPromptBuilder` a partir del dominio local.
 9. **PROHIBIDO ROMPER CONTRATOS PÚBLICOS** de `domain/` sin actualizar a todos sus consumidores y sus pruebas en el mismo cambio.
 10. **PROHIBIDO `git push --force`** sobre `main` y prohibido reescribir historial compartido.
-11. **INFORME DE CONOCIMIENTO POR SKILL.** Toda skill que emita una orden, directiva o ticket debe entregar, en el mismo turno y en formato copy-pasteable, un informe de conocimiento con fuentes consultadas, hechos verificados, supuestos, decisión, orden literal, riesgos y verificación. El formato canónico vive en `.antigravity/skills.md` sección 5. Sin informe no hay orden válida.
+11. **INFORME DE CONOCIMIENTO POR SKILL.** Toda skill que emita una orden, directiva o ticket debe entregar, en el mismo turno y en formato copy-pasteable, un informe de conocimiento con fuentes consultadas, hechos verificados, supuestos, decisión, orden literal, riesgos y verificación. El formato canónico vive en `docs/governance/skills.md` sección 5. Sin informe no hay orden válida.
 
 ---
 
@@ -104,7 +106,7 @@ Requerimiento
 
 **Orden de desarrollo:** (1) dominio y contratos, (2) estado y ViewModels, (3) UI y gráficos, (4) integraciones de voz/red, (5) certificación QA y seguridad.
 
-**Migración multiplataforma:** se ejecuta por fases F0 a F8 según `.antigravity/multiplataforma.md`; cada fase tiene un criterio de salida verificable y no se solapa con la siguiente sin evidencia.
+**Migración multiplataforma:** se ejecuta por fases F0 a F8 según `docs/governance/multiplataforma.md`; cada fase tiene un criterio de salida verificable y no se solapa con la siguiente sin evidencia.
 
 ---
 
@@ -112,7 +114,7 @@ Requerimiento
 
 - SQL destructivo (`DROP`, `TRUNCATE`) o borrado de datos del usuario.
 - `git push --force`, `git reset --hard` sobre `main` o reescritura de historial compartido.
-- Borrado recursivo de directorios fuera de `build/`, `.gradle/`, `app/build/` o cachés locales.
+- Borrado recursivo de directorios fuera de `build/`, `.gradle/`, `androidApp/build/` o cachés locales.
 - Ejecución de binarios no auditados, scripts remotos sin revisión o `curl | bash`.
 - Modificación arbitraria de assets del avatar (`haru avatar/`) sin ticket aprobado.
 - Desactivar `allowBackup`, el cifrado de claves o la validación del PIN para "facilitar pruebas".
@@ -123,11 +125,11 @@ Requerimiento
 
 Un cambio está terminado cuando:
 
-1. Compila con `:app:assembleDebug` (o `:androidApp:assembleDebug` tras F3) y `:webApp:compileKotlinWasmJs`.
-2. Pasa `:shared:allTests`, `:app:testDebugUnitTest` y `:server:test`.
+1. Compila con `:androidApp:assembleDebug` y `:webApp:compileKotlinWasmJs`.
+2. Pasa `:shared:testDebugUnitTest`, `:androidApp:testDebugUnitTest` y `:server:test`.
 3. No introduce secretos ni dependencias GMS.
 4. No filtra APIs de plataforma a `commonMain`.
-5. Respeta la arquitectura y las convenciones de `.antigravity/`.
+5. Respeta la arquitectura y las convenciones de `docs/governance/`.
 6. Tiene reporte favorable de `@qa_engineer` y, cuando toca red/almacenamiento, de `@security_engineer`.
 7. La documentación afectada (`README.md`, `docs/`, ADR) fue actualizada por `@technical_writer`.
 
@@ -135,4 +137,4 @@ Un cambio está terminado cuando:
 
 ## 7. Gobernanza Versionada
 
-Las carpetas `.antigravity/`, `.opencode/`, `.agent/`, el archivo `opencode.json` y este `AGENTS.md` forman parte del repositorio y se versionan junto al código. OpenCode ejecuta las órdenes mediante `opencode.json`, `AGENTS.md`, `.opencode/agents/*.md` y `.opencode/skills/*/SKILL.md`. Cualquier cambio de reglas, roles o arquitectura se hace mediante commit explícito y revisión del usuario.
+Las carpetas `docs/governance/`, `.antigravity/`, `.opencode/`, `.agent/`, el archivo `opencode.json` y este `AGENTS.md` forman parte del repositorio y se versionan junto al código. `docs/governance/` es la fuente canónica de arquitectura, convenciones, seguridad, multiplataforma, flujos, laboratorio y skills; `.antigravity/` se conserva como espejo de compatibilidad porque `.opencode/` lo referencia. OpenCode ejecuta las órdenes mediante `opencode.json`, `AGENTS.md`, `.opencode/agents/*.md` y `.opencode/skills/*/SKILL.md`. Cualquier cambio de reglas, roles o arquitectura se hace mediante commit explícito y revisión del usuario.

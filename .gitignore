@@ -9,7 +9,7 @@ keystore.properties
 !.env.example
 .gradle/
 .kotlin/
-app/build/
+androidApp/build/
 build/
 .idea/
 __pycache__/
@@ -21,3 +21,7 @@ kotlin-js-store/
 # Salidas temporales de QA: pueden contener rutas locales absolutas,
 # nombres de usuario del sistema y endpoints ADB del dispositivo de prueba.
 docs/qa/_tmp_*.log
+
+# Directivas temporales en la raiz y archivos crudos de arte
+.tmp_*
+*.ora

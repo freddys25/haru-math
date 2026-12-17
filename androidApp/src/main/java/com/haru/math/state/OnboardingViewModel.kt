@@ -6,14 +6,18 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.haru.math.data.settings.ParentalSettingsStore
-import com.haru.math.data.tutor.GeminiTutorClient
+import com.haru.math.data.tutor.BffTutorClient
 import com.haru.math.data.voice.ElevenLabsVoiceCatalog
 import com.haru.math.data.voice.VoiceManager
+import com.haru.math.domain.ports.IOResult
 import com.haru.math.domain.tutor.AvatarController
+import com.haru.math.domain.tutor.TutorContext
 import com.haru.math.domain.tutor.VoiceOutput
+import com.haru.math.presentation.ConnectionStatus
 import com.haru.math.presentation.OnboardingPort
 import com.haru.math.presentation.OnboardingPresenter
 import com.haru.math.presentation.OnboardingUiState
+import com.haru.math.presentation.TutorUnavailableException
 import com.haru.math.presentation.VoiceMode as PresentationVoiceMode
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
@@ -23,7 +27,7 @@ import kotlinx.coroutines.launch
  */
 class OnboardingViewModel(
     private val settings: ParentalSettingsStore,
-    private val gemini: GeminiTutorClient? = null,
+    private val bffTutor: BffTutorClient? = null,
     private val voiceCatalog: ElevenLabsVoiceCatalog? = null,
     private val voice: VoiceManager? = null,
     private val avatar: AvatarController? = null,
@@ -62,23 +66,9 @@ class OnboardingViewModel(
         override fun isPinConfigured(): Boolean = settings.snapshot().pinConfigured
         override fun isOnboardingComplete(): Boolean = settings.snapshot().onboardingComplete
         override suspend fun testGeminiConnection(apiKey: String): String {
-            return gemini?.askDebug(
-                com.haru.math.domain.tutor.TutorContext(
-                    unidad = 1,
-                    titulo_unidad = "",
-                    nivel = "",
-                    titulo_nivel = "",
-                    operacion = "",
-                    enunciado = "",
-                    resultado_correcto_interno = "",
-                    respuesta_del_nino = "",
-                    diagnostico_error = "",
-                    pista_local = "",
-                    pregunta_o_duda_del_nino = "Hola Haru",
-                    respuesta_aceptada = true,
-                    andamiaje = "",
-                )
-            )?.reply?.text ?: "Hola, bienvenido a Haru Math"
+            // El BFF custodia la clave de Gemini: el texto del campo se ignora
+            // deliberadamente para que el onboarding no exija claves locales.
+            return greetingFromBff()
         }
         override suspend fun fetchElevenLabsVoices(apiKey: String): List<String> {
             return voiceCatalog?.fetch(apiKey)?.map { it.name } ?: emptyList()
@@ -94,6 +84,34 @@ class OnboardingViewModel(
         port = port,
         scope = viewModelScope,
         voiceError = voiceError,
+    )
+
+    /** Saludo pedagógico obtenido siempre a través del BFF, sin clave local. */
+    private suspend fun greetingFromBff(): String {
+        val tutor = bffTutor ?: return "Hola, bienvenido a Haru Math"
+        return when (val result = tutor.askResult(greetingContext())) {
+            is IOResult.Success -> result.data.text.takeIf { it.isNotBlank() }
+                ?: throw TutorUnavailableException("Haru no ha respondido esta vez.")
+            is IOResult.Error -> throw TutorUnavailableException(
+                "No se pudo conectar con Haru. Inténtalo otra vez.",
+            )
+        }
+    }
+
+    private fun greetingContext() = TutorContext(
+        unidad = 1,
+        titulo_unidad = "",
+        nivel = "",
+        titulo_nivel = "",
+        operacion = "",
+        enunciado = "",
+        resultado_correcto_interno = "",
+        respuesta_del_nino = "",
+        diagnostico_error = "",
+        pista_local = "",
+        pregunta_o_duda_del_nino = "Hola Haru",
+        respuesta_aceptada = true,
+        andamiaje = "",
     )
 
     init {
@@ -121,7 +139,40 @@ class OnboardingViewModel(
     fun completeOnboarding(nombre: String = state.nombre, edad: Int? = state.edad) =
         presenter.completeOnboarding(nombre, edad)
 
-    fun testConnection() = presenter.testConnection()
+    /**
+     * Prueba BFF-first: con clave local en blanco no pasa por la validación que
+     * exige texto en el campo de Gemini del presentador compartido.
+     */
+    fun testConnection() {
+        if (state.geminiKey.isNotBlank()) {
+            presenter.testConnection()
+            return
+        }
+        viewModelScope.launch {
+            state = state.copy(
+                status = ConnectionStatus.VALIDATING,
+                message = "Haru te esta saludando...",
+            )
+            runCatching { greetingFromBff() }
+                .onSuccess { greeting ->
+                    voice?.speakReply(
+                        raw = greeting,
+                        onAmplitude = { amplitude -> avatar?.setMouthAmplitude(amplitude) },
+                    )
+                    state = state.copy(
+                        status = ConnectionStatus.CONNECTED,
+                        message = "Listo. Haru dice: $greeting",
+                    )
+                }
+                .onFailure { error ->
+                    state = state.copy(
+                        status = ConnectionStatus.ERROR,
+                        message = error.message?.takeIf { it.isNotBlank() }
+                            ?: "No se pudo conectar. Inténtalo otra vez.",
+                    )
+                }
+        }
+    }
 
     fun testVoice() = presenter.testVoice()
 

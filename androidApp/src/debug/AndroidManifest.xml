@@ -1,6 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- Permiso de firma solo para el receiver QA de compilaciones debug. -->
+    <permission
+        android:name="com.haru.math.permission.DEBUG_AVATAR"
+        android:protectionLevel="signature" />
+
     <application>
         <!-- Receiver solo disponible en compilaciones debug para pruebas de avatar -->
         <receiver
