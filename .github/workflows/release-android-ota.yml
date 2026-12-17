@@ -12,6 +12,11 @@ on:
         required: true
         type: boolean
         default: false
+      allow_debug_prerelease:
+        description: 'Permitir APK debug solo para prerelease manual (no usar en OTA oficial)'
+        required: true
+        type: boolean
+        default: false
   push:
     tags:
       - 'v*'
@@ -43,25 +48,67 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build APK
+      - name: Validate release signing configuration
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          HARU_KEYSTORE_PASSWORD: ${{ secrets.HARU_KEYSTORE_PASSWORD }}
+          HARU_KEY_ALIAS: ${{ secrets.HARU_KEY_ALIAS }}
+          HARU_KEY_PASSWORD: ${{ secrets.HARU_KEY_PASSWORD }}
+          ALLOW_DEBUG_PRERELEASE: ${{ github.event.inputs.allow_debug_prerelease || 'false' }}
+          EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [ -n "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" ]; then
-            echo "${{ secrets.ANDROID_KEYSTORE_BASE64 }}" | base64 -d > androidApp/release.keystore
+          set -euo pipefail
+          HAS_KEYSTORE="false"
+          if [ -n "${ANDROID_KEYSTORE_BASE64}" ] && [ -n "${HARU_KEYSTORE_PASSWORD}" ] && [ -n "${HARU_KEY_ALIAS}" ] && [ -n "${HARU_KEY_PASSWORD}" ]; then
+            HAS_KEYSTORE="true"
+          fi
+          echo "has_keystore=${HAS_KEYSTORE}" >> "$GITHUB_ENV"
+
+          if [ "${HAS_KEYSTORE}" != "true" ]; then
+            if [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${ALLOW_DEBUG_PRERELEASE}" = "true" ]; then
+              echo "ADVERTENCIA: se permitio prerelease debug manual sin keystore. No usar para OTA oficial."
+              echo "build_mode=debug-prerelease" >> "$GITHUB_ENV"
+              exit 0
+            fi
+            echo "Falta configuracion de firma release. OTA oficial requiere keystore y variables HARU_KEYSTORE_*."
+            exit 1
+          fi
+
+          echo "build_mode=release" >> "$GITHUB_ENV"
+
+      - name: Run validation tests
+        run: ./gradlew :shared:testDebugUnitTest :androidApp:testDebugUnitTest :server:test --console=plain
+
+      - name: Build APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          HARU_KEYSTORE_FILE: ${{ github.workspace }}/androidApp/release.keystore
+          HARU_KEYSTORE_PASSWORD: ${{ secrets.HARU_KEYSTORE_PASSWORD }}
+          HARU_KEY_ALIAS: ${{ secrets.HARU_KEY_ALIAS }}
+          HARU_KEY_PASSWORD: ${{ secrets.HARU_KEY_PASSWORD }}
+          BUILD_MODE: ${{ env.build_mode }}
+        run: |
+          set -euo pipefail
+          if [ "${BUILD_MODE}" = "release" ]; then
+            echo "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "${{ github.workspace }}/androidApp/release.keystore"
             ./gradlew :androidApp:assembleRelease --no-daemon --console=plain
           else
             ./gradlew :androidApp:assembleDebug --no-daemon --console=plain
           fi
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
 
       - name: Locate APK and compute SHA-256
         id: apk
+        env:
+          BUILD_MODE: ${{ env.build_mode }}
         run: |
-          APK_PATH=$(find androidApp/build/outputs/apk -name "*.apk" -type f | head -n 1)
-          if [ -z "$APK_PATH" ]; then
-            echo "No APK found"
+          set -euo pipefail
+          if [ "${BUILD_MODE}" = "release" ]; then
+            APK_PATH="androidApp/build/outputs/apk/release/androidApp-release.apk"
+          else
+            APK_PATH="androidApp/build/outputs/apk/debug/androidApp-debug.apk"
+          fi
+          if [ ! -f "$APK_PATH" ]; then
+            echo "No APK found at expected path: $APK_PATH"
             exit 1
           fi
           SHA256=$(sha256sum "$APK_PATH" | awk '{print $1}')
