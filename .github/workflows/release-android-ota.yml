@@ -51,9 +51,9 @@ jobs:
       - name: Validate release signing configuration
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          HARU_KEYSTORE_PASSWORD: ${{ secrets.HARU_KEYSTORE_PASSWORD }}
-          HARU_KEY_ALIAS: ${{ secrets.HARU_KEY_ALIAS }}
-          HARU_KEY_PASSWORD: ${{ secrets.HARU_KEY_PASSWORD }}
+          HARU_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          HARU_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          HARU_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           ALLOW_DEBUG_PRERELEASE: ${{ github.event.inputs.allow_debug_prerelease || 'false' }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
@@ -83,9 +83,9 @@ jobs:
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           HARU_KEYSTORE_FILE: ${{ github.workspace }}/androidApp/release.keystore
-          HARU_KEYSTORE_PASSWORD: ${{ secrets.HARU_KEYSTORE_PASSWORD }}
-          HARU_KEY_ALIAS: ${{ secrets.HARU_KEY_ALIAS }}
-          HARU_KEY_PASSWORD: ${{ secrets.HARU_KEY_PASSWORD }}
+          HARU_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          HARU_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          HARU_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           BUILD_MODE: ${{ env.build_mode }}
         run: |
           set -euo pipefail
