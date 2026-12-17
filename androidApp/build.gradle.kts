@@ -74,6 +74,11 @@ android {
             buildConfigField("String", "DEFAULT_ELEVENLABS_VOICE_ID", androidString(localProperty("HARU_ELEVENLABS_VOICE_ID")))
         }
         release {
+            // Unico APK de release: solo ABIs que soporta el parque de dispositivos
+            // actual. No se usan splits; el contrato OTA espera un solo archivo.
+            ndk {
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+            }
             // El release jamas lee local.properties: los tres campos existen vacios
             // para que ParentalSettingsStore compile sin embeber claves en el APK.
             buildConfigField("String", "DEBUG_GEMINI_API_KEY", "\"\"")

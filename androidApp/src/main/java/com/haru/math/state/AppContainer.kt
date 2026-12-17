@@ -95,7 +95,7 @@ class AppContainer(context: Context, private val lifecycleScope: (() -> Coroutin
 
     val onboardingViewModel = OnboardingViewModel(
         settings = settings,
-        gemini = gemini,
+        bffTutor = bffTutor,
         voiceCatalog = elevenLabs,
         voice = voice,
         avatar = avatarController,
