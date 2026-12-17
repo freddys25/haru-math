@@ -9,29 +9,40 @@ import java.util.Base64
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 import javax.sql.DataSource
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 interface UserProgressStore {
+    fun register(username: String, pin: String): AuthResult
     fun login(username: String, pin: String): AuthResult
     fun getProgress(token: String): ProgressRecord?
     fun saveProgress(token: String, xp: Int, streak: Int, completedLevels: List<String>): ProgressRecord?
+    fun saveProgress(token: String, xp: Int, streak: Int, completedLevels: List<String>, learningNotes: String): ProgressRecord?
+
+    /** Elimina una sesion y sus notas pedagogicas. */
+    fun logout(token: String): Boolean = false
 
     /** Notas pedagogicas breves y no identificables. Los stores que no las soportan devuelven null. */
     fun getLearningNotes(token: String): String? = null
 
     /** Actualiza las notas pedagogicas. Los stores que no las soportan devuelven false. */
     fun updateLearningNotes(token: String, notes: String): Boolean = false
+
+    /** Valida una sesion existente sin crear usuario. Devuelve el userId si es valid. */
+    fun validateSession(token: String): Long? = null
 }
 
 data class AuthResult(val userId: Long, val username: String, val token: String)
 
+@Serializable
 data class ProgressRecord(
     val userId: Long,
     val username: String,
     val xp: Int,
     val streak: Int,
     val completedLevels: List<String>,
+    val learningNotes: String = "",
 )
 
 class InMemoryUserProgressStore : UserProgressStore {
@@ -45,26 +56,52 @@ class InMemoryUserProgressStore : UserProgressStore {
         var learningNotes: String = "",
     )
 
+    private data class SessionRow(
+        val token: String,
+        val userId: Long,
+        val createdAt: Long = System.currentTimeMillis(),
+    )
+
     private val usersByName = linkedMapOf<String, UserRow>()
-    private val tokens = linkedMapOf<String, Long>()
+    private val tokens = linkedMapOf<String, SessionRow>()
     private var nextId = 1L
+
+    @Synchronized
+    override fun register(username: String, pin: String): AuthResult {
+        val normalized = normalizeUsername(username)
+        require(isValidUsername(normalized) && isValidPin(pin)) { "credenciales invalidas" }
+        require(usersByName[normalized] == null) { "nombre de usuario ya existe" }
+        val user = UserRow(id = nextId++, username = normalized, pinHash = PinHashing.hash(pin))
+        usersByName[normalized] = user
+        val token = TokenCodec.issue(user.id)
+        tokens[token] = SessionRow(token = token, userId = user.id)
+        return AuthResult(userId = user.id, username = user.username, token = token)
+    }
 
     @Synchronized
     override fun login(username: String, pin: String): AuthResult {
         val normalized = normalizeUsername(username)
         require(isValidUsername(normalized) && isValidPin(pin)) { "credenciales invalidas" }
         val existing = usersByName[normalized]
-        val user = if (existing == null) {
-            val created = UserRow(id = nextId++, username = normalized, pinHash = PinHashing.hash(pin))
-            usersByName[normalized] = created
-            created
-        } else {
-            require(PinHashing.verify(pin, existing.pinHash)) { "credenciales invalidas" }
-            existing
-        }
-        val token = TokenCodec.issue(user.id)
-        tokens[token] = user.id
-        return AuthResult(userId = user.id, username = user.username, token = token)
+            ?: throw IllegalArgumentException("usuario no existe")
+        require(PinHashing.verify(pin, existing.pinHash)) { "credenciales invalidas" }
+        val token = TokenCodec.issue(existing.id)
+        tokens[token] = SessionRow(token = token, userId = existing.id)
+        return AuthResult(userId = existing.id, username = existing.username, token = token)
+    }
+
+    @Synchronized
+    override fun validateSession(token: String): Long? {
+        val session = tokens[token] ?: return null
+        val expectedUserId = TokenCodec.userId(token) ?: return null
+        if (session.userId != expectedUserId) return null
+        return session.userId
+    }
+
+    @Synchronized
+    override fun logout(token: String): Boolean {
+        val removed = tokens.remove(token) != null
+        return removed
     }
 
     @Synchronized
@@ -75,10 +112,16 @@ class InMemoryUserProgressStore : UserProgressStore {
 
     @Synchronized
     override fun saveProgress(token: String, xp: Int, streak: Int, completedLevels: List<String>): ProgressRecord? {
+        return saveProgress(token, xp, streak, completedLevels, "")
+    }
+
+    @Synchronized
+    override fun saveProgress(token: String, xp: Int, streak: Int, completedLevels: List<String>, learningNotes: String): ProgressRecord? {
         val user = userForToken(token) ?: return null
         user.xp = xp.coerceAtLeast(0)
         user.streak = streak.coerceAtLeast(0)
         user.completedLevels = sanitizeCompletedLevels(completedLevels)
+        user.learningNotes = sanitizeLearningNotes(learningNotes)
         return user.toRecord()
     }
 
@@ -98,12 +141,12 @@ class InMemoryUserProgressStore : UserProgressStore {
     private fun userForToken(token: String): UserRow? {
         val userId = TokenCodec.userId(token) ?: return null
         val stored = tokens[token] ?: return null
-        if (stored != userId) return null
+        if (stored.userId != userId) return null
         return usersByName.values.firstOrNull { it.id == userId }
     }
 
     private fun UserRow.toRecord(): ProgressRecord =
-        ProgressRecord(userId = id, username = username, xp = xp, streak = streak, completedLevels = completedLevels)
+        ProgressRecord(userId = id, username = username, xp = xp, streak = streak, completedLevels = completedLevels, learningNotes = learningNotes)
 }
 
 class JdbcUserProgressStore(private val dataSource: DataSource) : UserProgressStore {
@@ -136,11 +179,47 @@ class JdbcUserProgressStore(private val dataSource: DataSource) : UserProgressSt
                     )
                     """.trimIndent(),
                 )
+                stmt.execute(
+                    """
+                    CREATE TABLE IF NOT EXISTS user_sessions (
+                        token VARCHAR(128) PRIMARY KEY,
+                        user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        expires_at TIMESTAMPTZ NOT NULL DEFAULT (CURRENT_TIMESTAMP + INTERVAL '7 days')
+                    )
+                    """.trimIndent(),
+                )
                 runCatching {
                     stmt.execute(
                         "ALTER TABLE user_progress ADD COLUMN IF NOT EXISTS learning_notes TEXT NOT NULL DEFAULT ''",
                     )
                 }
+            }
+        }
+    }
+
+    override fun register(username: String, pin: String): AuthResult {
+        val normalized = normalizeUsername(username)
+        require(isValidUsername(normalized) && isValidPin(pin)) { "credenciales invalidas" }
+        dataSource.connection.use { conn ->
+            conn.autoCommit = false
+            try {
+                val existing = findUserByUsername(conn, normalized)
+                if (existing != null) {
+                    conn.rollback()
+                    throw IllegalArgumentException("nombre de usuario ya existe")
+                }
+                val user = createUser(conn, normalized, pin)
+                conn.commit()
+                val token = TokenCodec.issue(user.id)
+                synchronized(tokens) { tokens[token] = user.id }
+                saveSessionToDb(token, user.id)
+                return AuthResult(userId = user.id, username = user.username, token = token)
+            } catch (e: Exception) {
+                conn.rollback()
+                throw e
+            } finally {
+                conn.autoCommit = true
             }
         }
     }
@@ -152,17 +231,14 @@ class JdbcUserProgressStore(private val dataSource: DataSource) : UserProgressSt
             conn.autoCommit = false
             try {
                 val existing = findUserByUsername(conn, normalized)
-                val user = if (existing == null) {
-                    createUser(conn, normalized, pin)
-                } else {
-                    require(PinHashing.verify(pin, existing.pinHash)) { "credenciales invalidas" }
-                    ensureProgressRow(conn, existing.id)
-                    existing
-                }
+                    ?: throw IllegalArgumentException("usuario no existe")
+                require(PinHashing.verify(pin, existing.pinHash)) { "credenciales invalidas" }
+                ensureProgressRow(conn, existing.id)
                 conn.commit()
-                val token = TokenCodec.issue(user.id)
-                synchronized(tokens) { tokens[token] = user.id }
-                return AuthResult(userId = user.id, username = user.username, token = token)
+                val token = TokenCodec.issue(existing.id)
+                synchronized(tokens) { tokens[token] = existing.id }
+                saveSessionToDb(token, existing.id)
+                return AuthResult(userId = existing.id, username = existing.username, token = token)
             } catch (e: Exception) {
                 conn.rollback()
                 throw e
@@ -172,12 +248,75 @@ class JdbcUserProgressStore(private val dataSource: DataSource) : UserProgressSt
         }
     }
 
+    override fun validateSession(token: String): Long? {
+        val cachedUserId = synchronized(tokens) { tokens[token] }
+        val expectedUserId = TokenCodec.userId(token) ?: return null
+        if (cachedUserId != null && cachedUserId != expectedUserId) return null
+        dataSource.connection.use { conn ->
+            conn.prepareStatement(
+                "SELECT user_id FROM user_sessions WHERE token = ? AND expires_at > CURRENT_TIMESTAMP"
+            ).use { ps ->
+                ps.setString(1, token)
+                ps.executeQuery().use { rs ->
+                    if (!rs.next()) return null
+                    val dbUserId = rs.getLong("user_id")
+                    if (dbUserId != expectedUserId) return null
+                    synchronized(tokens) { tokens[token] = dbUserId }
+                    return dbUserId
+                }
+            }
+        }
+    }
+
+    override fun logout(token: String): Boolean {
+        val userId = TokenCodec.userId(token) ?: return false
+        val removed = synchronized(tokens) { tokens.remove(token) } != null
+        dataSource.connection.use { conn ->
+            conn.autoCommit = false
+            try {
+                conn.prepareStatement("DELETE FROM user_sessions WHERE token = ?").use { ps ->
+                    ps.setString(1, token)
+                    ps.executeUpdate()
+                }
+                conn.commit()
+            } catch (_: Exception) {
+                conn.rollback()
+            } finally {
+                conn.autoCommit = true
+            }
+        }
+        return removed
+    }
+
+    private fun saveSessionToDb(token: String, userId: Long) {
+        dataSource.connection.use { conn ->
+            conn.autoCommit = false
+            try {
+                conn.prepareStatement(
+                    """
+                    INSERT INTO user_sessions (token, user_id, expires_at)
+                    VALUES (?, ?, CURRENT_TIMESTAMP + INTERVAL '7 days')
+                    ON CONFLICT (token) DO UPDATE SET expires_at = CURRENT_TIMESTAMP + INTERVAL '7 days'
+                    """.trimIndent(),
+                ).use { ps ->
+                    ps.setString(1, token)
+                    ps.setLong(2, userId)
+                    ps.executeUpdate()
+                }
+                conn.commit()
+            } catch (_: Exception) {
+                conn.rollback()
+            } finally {
+                conn.autoCommit = true
+            }
+        }
+    }
+
     override fun getProgress(token: String): ProgressRecord? {
-        val userId = synchronized(tokens) { tokens[token] } ?: return null
-        if (TokenCodec.userId(token) != userId) return null
+        val userId = validateSession(token) ?: return null
         dataSource.connection.use { conn ->
             val sql = """
-                SELECT u.id, u.username, p.xp, p.streak, p.completed_levels_json
+                SELECT u.id, u.username, p.xp, p.streak, p.completed_levels_json, p.learning_notes
                 FROM users u
                 JOIN user_progress p ON p.user_id = u.id
                 WHERE u.id = ?
@@ -192,6 +331,7 @@ class JdbcUserProgressStore(private val dataSource: DataSource) : UserProgressSt
                         xp = rs.getInt("xp"),
                         streak = rs.getInt("streak"),
                         completedLevels = decodeLevels(rs.getString("completed_levels_json")),
+                        learningNotes = rs.getString("learning_notes") ?: "",
                     )
                 }
             }
@@ -199,11 +339,15 @@ class JdbcUserProgressStore(private val dataSource: DataSource) : UserProgressSt
     }
 
     override fun saveProgress(token: String, xp: Int, streak: Int, completedLevels: List<String>): ProgressRecord? {
-        val userId = synchronized(tokens) { tokens[token] } ?: return null
-        if (TokenCodec.userId(token) != userId) return null
+        return saveProgressWithNotes(token, xp, streak, completedLevels, "")
+    }
+
+    private fun saveProgressWithNotes(token: String, xp: Int, streak: Int, completedLevels: List<String>, learningNotes: String): ProgressRecord? {
+        val userId = validateSession(token) ?: return null
         val safeXp = xp.coerceAtLeast(0)
         val safeStreak = streak.coerceAtLeast(0)
         val safeLevels = sanitizeCompletedLevels(completedLevels)
+        val safeNotes = sanitizeLearningNotes(learningNotes)
         val levelsJson = json.encodeToString(safeLevels)
         dataSource.connection.use { conn ->
             conn.autoCommit = false
@@ -213,18 +357,19 @@ class JdbcUserProgressStore(private val dataSource: DataSource) : UserProgressSt
                 conn.prepareStatement(
                     """
                     UPDATE user_progress
-                    SET xp = ?, streak = ?, completed_levels_json = ?, updated_at = CURRENT_TIMESTAMP
+                    SET xp = ?, streak = ?, completed_levels_json = ?, learning_notes = ?, updated_at = CURRENT_TIMESTAMP
                     WHERE user_id = ?
                     """.trimIndent(),
                 ).use { ps ->
                     ps.setInt(1, safeXp)
                     ps.setInt(2, safeStreak)
                     ps.setString(3, levelsJson)
-                    ps.setLong(4, userId)
+                    ps.setString(4, safeNotes)
+                    ps.setLong(5, userId)
                     ps.executeUpdate()
                 }
                 conn.commit()
-                return ProgressRecord(userId, username, safeXp, safeStreak, safeLevels)
+                return ProgressRecord(userId, username, safeXp, safeStreak, safeLevels, safeNotes)
             } catch (e: Exception) {
                 conn.rollback()
                 throw e
@@ -234,13 +379,45 @@ class JdbcUserProgressStore(private val dataSource: DataSource) : UserProgressSt
         }
     }
 
-    private fun authenticatedUserId(token: String): Long? {
-        val userId = synchronized(tokens) { tokens[token] } ?: return null
-        return if (TokenCodec.userId(token) == userId) userId else null
+    override fun saveProgress(token: String, xp: Int, streak: Int, completedLevels: List<String>, learningNotes: String): ProgressRecord? {
+        val userId = validateSession(token) ?: return null
+        val safeXp = xp.coerceAtLeast(0)
+        val safeStreak = streak.coerceAtLeast(0)
+        val safeLevels = sanitizeCompletedLevels(completedLevels)
+        val safeNotes = sanitizeLearningNotes(learningNotes)
+        val levelsJson = json.encodeToString(safeLevels)
+        dataSource.connection.use { conn ->
+            conn.autoCommit = false
+            try {
+                val username = findUsernameById(conn, userId) ?: return null.also { conn.rollback() }
+                ensureProgressRow(conn, userId)
+                conn.prepareStatement(
+                    """
+                    UPDATE user_progress
+                    SET xp = ?, streak = ?, completed_levels_json = ?, learning_notes = ?, updated_at = CURRENT_TIMESTAMP
+                    WHERE user_id = ?
+                    """.trimIndent(),
+                ).use { ps ->
+                    ps.setInt(1, safeXp)
+                    ps.setInt(2, safeStreak)
+                    ps.setString(3, levelsJson)
+                    ps.setString(4, safeNotes)
+                    ps.setLong(5, userId)
+                    ps.executeUpdate()
+                }
+                conn.commit()
+                return ProgressRecord(userId, username, safeXp, safeStreak, safeLevels, safeNotes)
+            } catch (e: Exception) {
+                conn.rollback()
+                throw e
+            } finally {
+                conn.autoCommit = true
+            }
+        }
     }
 
     override fun getLearningNotes(token: String): String? {
-        val userId = authenticatedUserId(token) ?: return null
+        val userId = validateSession(token) ?: return null
         dataSource.connection.use { conn ->
             conn.prepareStatement("SELECT learning_notes FROM user_progress WHERE user_id = ?").use { ps ->
                 ps.setLong(1, userId)
@@ -253,7 +430,7 @@ class JdbcUserProgressStore(private val dataSource: DataSource) : UserProgressSt
     }
 
     override fun updateLearningNotes(token: String, notes: String): Boolean {
-        val userId = authenticatedUserId(token) ?: return false
+        val userId = validateSession(token) ?: return false
         val safeNotes = sanitizeLearningNotes(notes)
         dataSource.connection.use { conn ->
             conn.autoCommit = false
@@ -472,13 +649,13 @@ internal fun sanitizeCompletedLevels(levels: List<String>): List<String> =
         .take(500)
         .toList()
 
-/** Notas pedagogicas compactas, sin saltos de linea ni datos largos. */
+/** Notas pedagogicas compactas, sin saltos de linea ni datos largos. Mantiene ';' como delimitador para mergeLearningNotes. */
 internal fun sanitizeLearningNotes(raw: String?): String {
     if (raw.isNullOrBlank()) return ""
     return raw.trim()
         .replace(Regex("<[^>]*>"), " ")
-        .replace(';', ' ')
         .replace(Regex("\\s+"), " ")
+        .replace(",", "; ") // Normaliza comas a semicolon-space
         .take(400)
         .trim()
 }

@@ -89,6 +89,14 @@ data class TtsRequest(
 )
 
 @Serializable
+data class ProgressRequest(
+    val xp: Int,
+    val streak: Int,
+    val completedLevels: List<String> = emptyList(),
+    val learningNotes: String = "",
+)
+
+@Serializable
 private data class GeminiTextPart(val text: String)
 
 @Serializable
@@ -137,6 +145,7 @@ data class ProgressResponse(
     val xp: Int,
     val streak: Int,
     val completedLevels: List<String>,
+    val learningNotes: String = "",
 )
 
 @Serializable
@@ -373,6 +382,29 @@ fun Application.configureRouting(
             call.respond(mapOf("status" to "ok"))
         }
         rateLimit(RateLimitName("default")) {
+            post("/auth/register") {
+                val body = runCatching { call.receive<LoginRequest>() }.getOrElse {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "solicitud invalida"))
+                    return@post
+                }
+                val username = normalizeUsername(body.username)
+                val pin = body.pin?.trim().orEmpty()
+                if (!isValidUsername(username) || !isValidPin(pin)) {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "credenciales invalidas"))
+                    return@post
+                }
+                val auth = runCatching { userProgressStore.register(username, pin) }.getOrElse {
+                    val message = it.message?.lowercase()
+                    if (message?.contains("ya existe") == true) {
+                        call.respond(HttpStatusCode.Conflict, mapOf("error" to "nombre de usuario ya existe"))
+                    } else {
+                        call.respond(HttpStatusCode.BadRequest, mapOf("error" to "credenciales invalidas"))
+                    }
+                    return@post
+                }
+                call.respond(HttpStatusCode.Created, LoginResponse(auth.userId, auth.username, auth.token))
+            }
+
             post("/auth/login") {
                 val body = runCatching { call.receive<LoginRequest>() }.getOrElse {
                     call.respond(HttpStatusCode.BadRequest, mapOf("error" to "solicitud invalida"))
@@ -391,6 +423,20 @@ fun Application.configureRouting(
                 call.respond(HttpStatusCode.OK, LoginResponse(auth.userId, auth.username, auth.token))
             }
 
+            post("/auth/logout") {
+                val token = call.sessionToken()
+                if (token == null) {
+                    call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "sesion invalida"))
+                    return@post
+                }
+                val removed = userProgressStore.logout(token)
+                if (!removed) {
+                    call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "sesion invalida"))
+                    return@post
+                }
+                call.respond(HttpStatusCode.OK, mapOf("message" to "sesion cerrada"))
+            }
+
             get("/progress") {
                 val token = call.sessionToken()
                 val progress = token?.let { userProgressStore.getProgress(it) }
@@ -400,36 +446,17 @@ fun Application.configureRouting(
                 }
                 call.respond(
                     HttpStatusCode.OK,
-                    ProgressResponse(progress.userId, progress.username, progress.xp, progress.streak, progress.completedLevels),
+                    ProgressResponse(
+                        userId = progress.userId,
+                        username = progress.username,
+                        xp = progress.xp,
+                        streak = progress.streak,
+                        completedLevels = progress.completedLevels,
+                        learningNotes = progress.learningNotes
+                    ),
                 )
             }
 
-            post("/progress") {
-                val token = call.sessionToken()
-                if (token == null) {
-                    call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "sesion invalida"))
-                    return@post
-                }
-                val body = runCatching { call.receive<ProgressUpdateRequest>() }.getOrElse {
-                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "solicitud invalida"))
-                    return@post
-                }
-                val xp = body.xp ?: 0
-                val streak = body.streak ?: 0
-                if (xp < 0 || streak < 0) {
-                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "progreso invalido"))
-                    return@post
-                }
-                val progress = userProgressStore.saveProgress(token, xp, streak, body.completedLevels ?: emptyList())
-                if (progress == null) {
-                    call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "sesion invalida"))
-                    return@post
-                }
-                call.respond(
-                    HttpStatusCode.OK,
-                    ProgressResponse(progress.userId, progress.username, progress.xp, progress.streak, progress.completedLevels),
-                )
-            }
             post("/tutor") {
                 val body = call.receive<TutorRequest>()
                 if (!validateTutorRequest(body)) {
@@ -588,6 +615,31 @@ fun Application.configureRouting(
                     call.response.headers.append("X-Haru-Tts-Cache", CacheStatus.BYPASS.name)
                     call.respond(HttpStatusCode.BadGateway, mapOf("error" to "error en proxy tts"))
                 }
+            }
+            post("/progress") {
+                val sessionToken = call.sessionToken() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "sesion invalida"))
+                    return@post
+                }
+                val body = runCatching { call.receive<ProgressRequest>() }.getOrElse {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "solicitud invalida"))
+                    return@post
+                }
+                // Merge learning notes with existing ones
+                val existingNotes = userProgressStore.getLearningNotes(sessionToken)
+                val mergedNotes = mergeLearningNotes(existingNotes, body.learningNotes)
+                val result = userProgressStore.saveProgress(
+                    token = sessionToken,
+                    xp = body.xp.coerceAtLeast(0),
+                    streak = body.streak.coerceAtLeast(0),
+                    completedLevels = body.completedLevels,
+                    learningNotes = mergedNotes
+                )
+                if (result == null) {
+                    call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "sesion invalida"))
+                    return@post
+                }
+                call.respond(bffJson.encodeToString(result))
             }
         }
     }

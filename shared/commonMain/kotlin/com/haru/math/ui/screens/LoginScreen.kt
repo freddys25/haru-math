@@ -57,10 +57,13 @@ import com.haru.math.ui.theme.HaruDimens
 
 @Composable
 fun LoginScreen(
+    onRegister: (username: String, pin: String) -> Unit,
     onLogin: (username: String, pin: String) -> Unit,
     onSkipOffline: () -> Unit,
+    onToggleMode: () -> Unit = {},
     isLoading: Boolean = false,
     errorMessage: String? = null,
+    isRegisterMode: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     var username by rememberSaveable { mutableStateOf("") }
@@ -172,8 +175,14 @@ fun LoginScreen(
                     Spacer(Modifier.height(HaruDimens.SpaceSm))
 
                     Duolingo3DButton(
-                        text = if (isLoading) "Entrando..." else "Entrar",
-                        onClick = { onLogin(trimmedUsername, pin) },
+                        text = if (isLoading) "Procesando..." else if (isRegisterMode) "Crear cuenta" else "Entrar",
+                        onClick = {
+                            if (isRegisterMode) {
+                                onRegister(trimmedUsername, pin)
+                            } else {
+                                onLogin(trimmedUsername, pin)
+                            }
+                        },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(56.dp),
@@ -181,18 +190,18 @@ fun LoginScreen(
                         enabled = canSubmit,
                         fontSize = 20,
                         height = 56.dp,
-                        qaLabel = "login_submit",
+                        qaLabel = if (isRegisterMode) "register_submit" else "login_submit",
                     )
 
                     TextButton(
-                        onClick = onSkipOffline,
+                        onClick = { onToggleMode() },
                         enabled = !isLoading,
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(HaruDimens.TouchTarget),
                     ) {
                         Text(
-                            text = "Jugar sin cuenta",
+                            text = if (isRegisterMode) "Ya tengo cuenta - Iniciar sesion" else "Crear cuenta nueva",
                             color = HaruBlue,
                             fontWeight = FontWeight.Bold,
                         )

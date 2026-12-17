@@ -82,6 +82,20 @@ class BffHttpClient(
 ) {
     private val root: String = baseUrl.trimEnd('/')
 
+    suspend fun register(username: String, pin: String): Result<LoginResponse> = runCatching {
+        val response = httpClient.post("$root/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody(LoginRequest(username = username, pin = pin))
+        }
+        if (response.status.value == 409) {
+            error("Username already exists")
+        }
+        if (!response.status.isSuccess()) {
+            error("HTTP ${response.status.value}")
+        }
+        response.body<LoginResponse>()
+    }
+
     suspend fun login(username: String, pin: String): Result<LoginResponse> = runCatching {
         val response = httpClient.post("$root/auth/login") {
             contentType(ContentType.Application.Json)
@@ -91,6 +105,16 @@ class BffHttpClient(
             error("HTTP ${response.status.value}")
         }
         response.body<LoginResponse>()
+    }
+
+    suspend fun logout(token: String): Result<Unit> = runCatching {
+        val response = httpClient.post("$root/auth/logout") {
+            header(SESSION_HEADER, token)
+        }
+        if (!response.status.isSuccess()) {
+            error("HTTP ${response.status.value}")
+        }
+        Unit
     }
 
     suspend fun getProgress(token: String): Result<UserProgressDto> = runCatching {
