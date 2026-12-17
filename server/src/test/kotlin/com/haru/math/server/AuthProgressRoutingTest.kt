@@ -12,6 +12,7 @@ import io.ktor.http.contentType
 import io.ktor.server.testing.testApplication
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
@@ -229,5 +230,138 @@ class AuthProgressRoutingTest {
             header("X-Haru-Session", token)
         }
         assertEquals(HttpStatusCode.Unauthorized, invalidAccess.status)
+    }
+
+    @Test
+    fun `session token persists across requests`() = testApplication {
+        val store = InMemoryUserProgressStore()
+        application {
+            configurePlugins()
+            configureRouting(secrets = object : BffSecrets {
+                override fun geminiApiKey(): String? = null
+                override fun geminiModel(): String = "gemini-flash-lite-latest"
+                override fun elevenLabsApiKey(): String? = null
+                override fun elevenLabsVoiceId(): String? = null
+                override fun elevenLabsModelId(): String = "eleven_flash_v2_5"
+            }, userProgressStore = store)
+        }
+
+        // Register user
+        val register = client.post("/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"username":"persistent_user","pin":"5555"}""")
+        }
+        val registerBody = testJson().parseToJsonElement(register.bodyAsText()).jsonObject
+        val token = registerBody["token"]?.jsonPrimitive?.content ?: error("token faltante")
+
+        // Access protected resource with the same token (simulating session persistence)
+        val access1 = client.get("/progress") {
+            header("Authorization", "Bearer $token")
+        }
+        assertEquals(HttpStatusCode.OK, access1.status)
+
+        // Logout and verify token is invalidated
+        val logout = client.post("/auth/logout") {
+            header(HttpHeaders.Authorization, "Bearer $token")
+        }
+        assertEquals(HttpStatusCode.OK, logout.status)
+
+        // Token should be invalid after logout
+        val access2 = client.get("/progress") {
+            header("X-Haru-Session", token)
+        }
+        assertEquals(HttpStatusCode.Unauthorized, access2.status)
+    }
+
+    @Test
+    fun `learning notes preserve semicolon delimiter correctly`() = testApplication {
+        val store = InMemoryUserProgressStore()
+        application {
+            configurePlugins()
+            configureRouting(secrets = object : BffSecrets {
+                override fun geminiApiKey(): String? = null
+                override fun geminiModel(): String = "gemini-flash-lite-latest"
+                override fun elevenLabsApiKey(): String? = null
+                override fun elevenLabsVoiceId(): String? = null
+                override fun elevenLabsModelId(): String = "eleven_flash_v2_5"
+            }, userProgressStore = store)
+        }
+
+        // Register and login
+        val register = client.post("/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"username":"notes_user","pin":"1234"}""")
+        }
+        val registerBody = testJson().parseToJsonElement(register.bodyAsText()).jsonObject
+        val token = registerBody["token"]?.jsonPrimitive?.content ?: error("token faltante")
+
+        // Save progress with learning notes that contain commas
+        val save1 = client.post("/progress") {
+            contentType(ContentType.Application.Json)
+            header(HttpHeaders.Authorization, "Bearer $token")
+            setBody("""{"xp":100,"streak":1,"completedLevels":["1-1"],"learningNotes":"error en numeros, confundí decimales"}""")
+        }
+        assertEquals(HttpStatusCode.OK, save1.status)
+
+        // Read back and verify semicolons are normalized
+        val read1 = client.get("/progress") {
+            header("X-Haru-Session", token)
+        }
+        val readBody1 = testJson().parseToJsonElement(read1.bodyAsText()).jsonObject
+        val notes1 = readBody1["learningNotes"]?.jsonPrimitive?.content ?: ""
+        // Commas should be normalized to "; "
+        assertTrue(notes1.contains("; "), "Learning notes should normalize commas to '; ': $notes1")
+        assertFalse(notes1.contains(","), "Learning notes should not contain commas: $notes1")
+    }
+
+    @Test
+    fun `merge learning notes preserves distinct entries`() = testApplication {
+        val store = InMemoryUserProgressStore()
+        application {
+            configurePlugins()
+            configureRouting(secrets = object : BffSecrets {
+                override fun geminiApiKey(): String? = null
+                override fun geminiModel(): String = "gemini-flash-lite-latest"
+                override fun elevenLabsApiKey(): String? = null
+                override fun elevenLabsVoiceId(): String? = null
+                override fun elevenLabsModelId(): String = "eleven_flash_v2_5"
+            }, userProgressStore = store)
+        }
+
+        // Register and login
+        val register = client.post("/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"username":"merge_user","pin":"1234"}""")
+        }
+        val registerBody = testJson().parseToJsonElement(register.bodyAsText()).jsonObject
+        val token = registerBody["token"]?.jsonPrimitive?.content ?: error("token faltante")
+
+        // First update with learning notes
+        val update1 = client.post("/progress") {
+            contentType(ContentType.Application.Json)
+            header(HttpHeaders.Authorization, "Bearer $token")
+            setBody("""{"xp":50,"streak":1,"completedLevels":["1-1"],"learningNotes":"primer error"}""")
+        }
+        assertEquals(HttpStatusCode.OK, update1.status)
+
+        // Second update - merge should add new notes without duplicates
+        val update2 = client.post("/progress") {
+            contentType(ContentType.Application.Json)
+            header(HttpHeaders.Authorization, "Bearer $token")
+            setBody("""{"xp":100,"streak":2,"completedLevels":["1-1","1-2"],"learningNotes":"segundo error"}""")
+        }
+        assertEquals(HttpStatusCode.OK, update2.status)
+
+        // Verify merged notes
+        val read = client.get("/progress") {
+            header("X-Haru-Session", token)
+        }
+        val readBody = testJson().parseToJsonElement(read.bodyAsText()).jsonObject
+        val notes = readBody["learningNotes"]?.jsonPrimitive?.content ?: ""
+        
+        // Should contain both notes separated by semicolon
+        assertTrue(notes.contains("primer error"), "Notes should contain 'primer error': $notes")
+        assertTrue(notes.contains("segundo error"), "Notes should contain 'segundo error': $notes")
+        assertTrue(notes.contains("; "), "Notes should use semicolon delimiter: $notes")
     }
 }

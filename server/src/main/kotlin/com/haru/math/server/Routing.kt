@@ -89,6 +89,14 @@ data class TtsRequest(
 )
 
 @Serializable
+data class ProgressRequest(
+    val xp: Int,
+    val streak: Int,
+    val completedLevels: List<String> = emptyList(),
+    val learningNotes: String = "",
+)
+
+@Serializable
 private data class GeminiTextPart(val text: String)
 
 @Serializable
@@ -137,6 +145,7 @@ data class ProgressResponse(
     val xp: Int,
     val streak: Int,
     val completedLevels: List<String>,
+    val learningNotes: String = "",
 )
 
 @Serializable
@@ -437,36 +446,17 @@ fun Application.configureRouting(
                 }
                 call.respond(
                     HttpStatusCode.OK,
-                    ProgressResponse(progress.userId, progress.username, progress.xp, progress.streak, progress.completedLevels),
+                    ProgressResponse(
+                        userId = progress.userId,
+                        username = progress.username,
+                        xp = progress.xp,
+                        streak = progress.streak,
+                        completedLevels = progress.completedLevels,
+                        learningNotes = progress.learningNotes
+                    ),
                 )
             }
 
-            post("/progress") {
-                val token = call.sessionToken()
-                if (token == null) {
-                    call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "sesion invalida"))
-                    return@post
-                }
-                val body = runCatching { call.receive<ProgressUpdateRequest>() }.getOrElse {
-                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "solicitud invalida"))
-                    return@post
-                }
-                val xp = body.xp ?: 0
-                val streak = body.streak ?: 0
-                if (xp < 0 || streak < 0) {
-                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "progreso invalido"))
-                    return@post
-                }
-                val progress = userProgressStore.saveProgress(token, xp, streak, body.completedLevels ?: emptyList())
-                if (progress == null) {
-                    call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "sesion invalida"))
-                    return@post
-                }
-                call.respond(
-                    HttpStatusCode.OK,
-                    ProgressResponse(progress.userId, progress.username, progress.xp, progress.streak, progress.completedLevels),
-                )
-            }
             post("/tutor") {
                 val body = call.receive<TutorRequest>()
                 if (!validateTutorRequest(body)) {
@@ -625,6 +615,31 @@ fun Application.configureRouting(
                     call.response.headers.append("X-Haru-Tts-Cache", CacheStatus.BYPASS.name)
                     call.respond(HttpStatusCode.BadGateway, mapOf("error" to "error en proxy tts"))
                 }
+            }
+            post("/progress") {
+                val sessionToken = call.sessionToken() ?: run {
+                    call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "sesion invalida"))
+                    return@post
+                }
+                val body = runCatching { call.receive<ProgressRequest>() }.getOrElse {
+                    call.respond(HttpStatusCode.BadRequest, mapOf("error" to "solicitud invalida"))
+                    return@post
+                }
+                // Merge learning notes with existing ones
+                val existingNotes = userProgressStore.getLearningNotes(sessionToken)
+                val mergedNotes = mergeLearningNotes(existingNotes, body.learningNotes)
+                val result = userProgressStore.saveProgress(
+                    token = sessionToken,
+                    xp = body.xp.coerceAtLeast(0),
+                    streak = body.streak.coerceAtLeast(0),
+                    completedLevels = body.completedLevels,
+                    learningNotes = mergedNotes
+                )
+                if (result == null) {
+                    call.respond(HttpStatusCode.Unauthorized, mapOf("error" to "sesion invalida"))
+                    return@post
+                }
+                call.respond(bffJson.encodeToString(result))
             }
         }
     }

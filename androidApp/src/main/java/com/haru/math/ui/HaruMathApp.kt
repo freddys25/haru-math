@@ -272,6 +272,7 @@ fun HaruMathApp(container: AppContainer) {
                             appScope.launch {
                                 val result = bffClient.register(username, pin)
                                 result.onSuccess { login ->
+                                    container.updateSessionToken(login.token)
                                     sessionToken = login.token
                                     bffClient.getProgress(login.token).onSuccess { dto ->
                                         container.progress.replaceAll(dto.completedLevels)
@@ -292,6 +293,7 @@ fun HaruMathApp(container: AppContainer) {
                             appScope.launch {
                                 val result = bffClient.login(username, pin)
                                 result.onSuccess { login ->
+                                    container.updateSessionToken(login.token)
                                     sessionToken = login.token
                                     bffClient.getProgress(login.token).onSuccess { dto ->
                                         container.progress.replaceAll(dto.completedLevels)

@@ -9,6 +9,7 @@ import java.util.Base64
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
 import javax.sql.DataSource
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -17,6 +18,7 @@ interface UserProgressStore {
     fun login(username: String, pin: String): AuthResult
     fun getProgress(token: String): ProgressRecord?
     fun saveProgress(token: String, xp: Int, streak: Int, completedLevels: List<String>): ProgressRecord?
+    fun saveProgress(token: String, xp: Int, streak: Int, completedLevels: List<String>, learningNotes: String): ProgressRecord?
 
     /** Elimina una sesion y sus notas pedagogicas. */
     fun logout(token: String): Boolean = false
@@ -33,12 +35,14 @@ interface UserProgressStore {
 
 data class AuthResult(val userId: Long, val username: String, val token: String)
 
+@Serializable
 data class ProgressRecord(
     val userId: Long,
     val username: String,
     val xp: Int,
     val streak: Int,
     val completedLevels: List<String>,
+    val learningNotes: String = "",
 )
 
 class InMemoryUserProgressStore : UserProgressStore {
@@ -108,10 +112,16 @@ class InMemoryUserProgressStore : UserProgressStore {
 
     @Synchronized
     override fun saveProgress(token: String, xp: Int, streak: Int, completedLevels: List<String>): ProgressRecord? {
+        return saveProgress(token, xp, streak, completedLevels, "")
+    }
+
+    @Synchronized
+    override fun saveProgress(token: String, xp: Int, streak: Int, completedLevels: List<String>, learningNotes: String): ProgressRecord? {
         val user = userForToken(token) ?: return null
         user.xp = xp.coerceAtLeast(0)
         user.streak = streak.coerceAtLeast(0)
         user.completedLevels = sanitizeCompletedLevels(completedLevels)
+        user.learningNotes = sanitizeLearningNotes(learningNotes)
         return user.toRecord()
     }
 
@@ -136,7 +146,7 @@ class InMemoryUserProgressStore : UserProgressStore {
     }
 
     private fun UserRow.toRecord(): ProgressRecord =
-        ProgressRecord(userId = id, username = username, xp = xp, streak = streak, completedLevels = completedLevels)
+        ProgressRecord(userId = id, username = username, xp = xp, streak = streak, completedLevels = completedLevels, learningNotes = learningNotes)
 }
 
 class JdbcUserProgressStore(private val dataSource: DataSource) : UserProgressStore {
@@ -306,7 +316,7 @@ class JdbcUserProgressStore(private val dataSource: DataSource) : UserProgressSt
         val userId = validateSession(token) ?: return null
         dataSource.connection.use { conn ->
             val sql = """
-                SELECT u.id, u.username, p.xp, p.streak, p.completed_levels_json
+                SELECT u.id, u.username, p.xp, p.streak, p.completed_levels_json, p.learning_notes
                 FROM users u
                 JOIN user_progress p ON p.user_id = u.id
                 WHERE u.id = ?
@@ -321,6 +331,7 @@ class JdbcUserProgressStore(private val dataSource: DataSource) : UserProgressSt
                         xp = rs.getInt("xp"),
                         streak = rs.getInt("streak"),
                         completedLevels = decodeLevels(rs.getString("completed_levels_json")),
+                        learningNotes = rs.getString("learning_notes") ?: "",
                     )
                 }
             }
@@ -328,10 +339,15 @@ class JdbcUserProgressStore(private val dataSource: DataSource) : UserProgressSt
     }
 
     override fun saveProgress(token: String, xp: Int, streak: Int, completedLevels: List<String>): ProgressRecord? {
+        return saveProgressWithNotes(token, xp, streak, completedLevels, "")
+    }
+
+    private fun saveProgressWithNotes(token: String, xp: Int, streak: Int, completedLevels: List<String>, learningNotes: String): ProgressRecord? {
         val userId = validateSession(token) ?: return null
         val safeXp = xp.coerceAtLeast(0)
         val safeStreak = streak.coerceAtLeast(0)
         val safeLevels = sanitizeCompletedLevels(completedLevels)
+        val safeNotes = sanitizeLearningNotes(learningNotes)
         val levelsJson = json.encodeToString(safeLevels)
         dataSource.connection.use { conn ->
             conn.autoCommit = false
@@ -341,18 +357,56 @@ class JdbcUserProgressStore(private val dataSource: DataSource) : UserProgressSt
                 conn.prepareStatement(
                     """
                     UPDATE user_progress
-                    SET xp = ?, streak = ?, completed_levels_json = ?, updated_at = CURRENT_TIMESTAMP
+                    SET xp = ?, streak = ?, completed_levels_json = ?, learning_notes = ?, updated_at = CURRENT_TIMESTAMP
                     WHERE user_id = ?
                     """.trimIndent(),
                 ).use { ps ->
                     ps.setInt(1, safeXp)
                     ps.setInt(2, safeStreak)
                     ps.setString(3, levelsJson)
-                    ps.setLong(4, userId)
+                    ps.setString(4, safeNotes)
+                    ps.setLong(5, userId)
                     ps.executeUpdate()
                 }
                 conn.commit()
-                return ProgressRecord(userId, username, safeXp, safeStreak, safeLevels)
+                return ProgressRecord(userId, username, safeXp, safeStreak, safeLevels, safeNotes)
+            } catch (e: Exception) {
+                conn.rollback()
+                throw e
+            } finally {
+                conn.autoCommit = true
+            }
+        }
+    }
+
+    override fun saveProgress(token: String, xp: Int, streak: Int, completedLevels: List<String>, learningNotes: String): ProgressRecord? {
+        val userId = validateSession(token) ?: return null
+        val safeXp = xp.coerceAtLeast(0)
+        val safeStreak = streak.coerceAtLeast(0)
+        val safeLevels = sanitizeCompletedLevels(completedLevels)
+        val safeNotes = sanitizeLearningNotes(learningNotes)
+        val levelsJson = json.encodeToString(safeLevels)
+        dataSource.connection.use { conn ->
+            conn.autoCommit = false
+            try {
+                val username = findUsernameById(conn, userId) ?: return null.also { conn.rollback() }
+                ensureProgressRow(conn, userId)
+                conn.prepareStatement(
+                    """
+                    UPDATE user_progress
+                    SET xp = ?, streak = ?, completed_levels_json = ?, learning_notes = ?, updated_at = CURRENT_TIMESTAMP
+                    WHERE user_id = ?
+                    """.trimIndent(),
+                ).use { ps ->
+                    ps.setInt(1, safeXp)
+                    ps.setInt(2, safeStreak)
+                    ps.setString(3, levelsJson)
+                    ps.setString(4, safeNotes)
+                    ps.setLong(5, userId)
+                    ps.executeUpdate()
+                }
+                conn.commit()
+                return ProgressRecord(userId, username, safeXp, safeStreak, safeLevels, safeNotes)
             } catch (e: Exception) {
                 conn.rollback()
                 throw e

@@ -9,6 +9,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.atomic.AtomicReference
@@ -45,7 +46,9 @@ class AppContainer(context: Context, private val lifecycleScope: (() -> Coroutin
     val labNarrator = LabNarrator()
     val promptBuilder = HaruPromptBuilder()
     val gemini = GeminiTutorClient(apiKeyProvider = { settings.geminiApiKey() })
-    val bffTutor = BffTutorClient()
+    private val _sessionToken = MutableStateFlow<String?>(null)
+    val sessionTokenFlow = _sessionToken.asStateFlow()
+    val bffTutor = BffTutorClient(sessionTokenProvider = { _sessionToken.value })
 
     val avatarController = AvatarControllerImpl()
     val nativeTts = NativeTtsEngine(appContext)
@@ -234,6 +237,11 @@ class AppContainer(context: Context, private val lifecycleScope: (() -> Coroutin
         appScope.cancel()
         conversation.close()
         voice.shutdown()
+    }
+
+    /** Actualiza el token de sesion para el BffTutorClient */
+    fun updateSessionToken(token: String?) {
+        _sessionToken.value = token
     }
 
     private companion object {
