@@ -19,6 +19,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -43,6 +44,17 @@ val sharedHttpClient: HttpClient by lazy { createBffHttpClient() }
 
 private val bffJson = Json { ignoreUnknownKeys = true }
 
+/** Vocabulario canonico del contrato conversacional de `POST /tutor`. */
+private val CONVERSATION_ROLES = setOf("HARU", "STUDENT")
+private val LESSON_STAGES = setOf("TEACHING", "EXPLORING", "PRACTICING", "MASTERED")
+private val BOARD_TYPES = setOf("OBJECTS_COUNT", "BALANCE_SCALE", "NONE")
+
+@Serializable
+data class ConversationTurnRequest(
+    val role: String,  // "HARU" o "STUDENT"
+    val text: String,
+)
+
 @Serializable
 data class TutorRequest(
     val nivel: Int? = null,
@@ -55,11 +67,44 @@ data class TutorRequest(
     val enunciado: String? = null,
     val objetivo_pedagogico: String? = null,
     val respuesta_del_nino: String? = null,
+    /**
+     * Historial de conversación con el tutor (maximo 8 turnos mas recientes).
+     * Cada turno usa "role" HARU o STUDENT y "text" sanitizado.
+     */
+    val conversation_history: List<ConversationTurnRequest> = emptyList(),
+    /**
+     * Identificador de la misión activa (N1, N2, etc.) o null si no hay.
+     */
+    val mission_id: String? = null,
+    /**
+     * Etapa del lesson: TEACHING, EXPLORING, PRACTICING o MASTERED.
+     */
+    val lesson_stage: String? = null,
+    /**
+     * Evento del tablero: BOARD_EVENT para notificar acciones del niño.
+     */
+    val board_event: String? = null,
+)
+
+/** Comando de pizarra para una peticion conversacional de `POST /tutor`. */
+@Serializable
+data class BoardCommandDto(
+    val board_type: String,
+    val theme: String? = null,
+    val left_count: Int? = null,
+    val right_count: Int? = null,
+    val target_count: Int? = null,
+    val highlight_indices: List<Int>? = null,
+    val instruction_short: String? = null,
 )
 
 /**
  * Contrato socratico de `POST /tutor`. Los nombres de campo son el JSON publico;
  * no existe campo para la solucion ni para datos del menor.
+ *
+ * Los dos campos conversacionales tienen valor por defecto y solo se emiten
+ * cuando la peticion trae historial, mision, etapa o evento de pizarra. Asi el
+ * contrato de cuatro campos certificado sigue intacto para clientes antiguos.
  */
 @Serializable
 data class TutorSocraticResponse(
@@ -71,6 +116,10 @@ data class TutorSocraticResponse(
     val accionUi: String,
     @SerialName("nivel_pista")
     val nivelPista: Int,
+    @SerialName("etapa_clase")
+    val etapaClase: String? = null,
+    @SerialName("comando_pizarra")
+    val comandoPizarra: BoardCommandDto? = null,
 )
 
 /** Estado enviado al proveedor: sin solucion, sin PII y con los intentos fallidos. */
@@ -86,6 +135,22 @@ internal data class TutorStatePayload(
     val enunciado: String,
     val objetivo_pedagogico: String,
     val respuesta_del_nino: String,
+    /**
+     * Historial de conversación sanitizado (maximo 8 turnos, roles HARU/STUDENT).
+     */
+    val conversation_history: List<ConversationTurn> = emptyList(),
+    /**
+     * Identificador de la misión activa.
+     */
+    val mission_id: String? = null,
+    /**
+     * Etapa del lesson.
+     */
+    val lesson_stage: String? = null,
+    /**
+     * Evento del tablero.
+     */
+    val board_event: String? = null,
 )
 
 @Serializable
@@ -194,14 +259,81 @@ fun validateTutorRequest(request: TutorRequest): Boolean {
     if ((request.enunciado?.length ?: 0) > 300) return false
     if ((request.objetivo_pedagogico?.length ?: 0) > 100) return false
     if ((request.respuesta_del_nino?.length ?: 0) > 50) return false
+    // Historial conversacional: maximo 8 turnos, roles HARU/STUDENT y texto acotado.
+    if (request.conversation_history.size > 8) return false
+    request.conversation_history.forEach { turn ->
+        if (turn.role.trim().uppercase() !in CONVERSATION_ROLES) return false
+        if (turn.text.length > 500) return false
+    }
+    // Mision, etapa y evento de pizarra son opcionales y acotados.
+    if (request.mission_id != null && request.mission_id.trim().length > 10) return false
+    if (request.lesson_stage != null && request.lesson_stage.trim().uppercase() !in LESSON_STAGES) return false
+    if (request.board_event != null && request.board_event.trim().length > 30) return false
     return true
+}
+
+/** Normaliza la etapa pedagogica: nunca MASTERED sin respuesta aceptada. */
+private fun normalizeEtapa(candidate: String?, accepted: Boolean): String {
+    val base = candidate?.trim()?.uppercase()?.takeIf { it in LESSON_STAGES } ?: "TEACHING"
+    return if (base == "MASTERED" && !accepted) "PRACTICING" else base
+}
+
+/** Comando de pizarra seguro cuando el modelo no devuelve uno valido. */
+private fun fallbackBoardCommand(missionId: String?): BoardCommandDto = when (missionId?.trim()?.uppercase()) {
+    "N1" -> BoardCommandDto(
+        board_type = "OBJECTS_COUNT",
+        theme = "conteo",
+        left_count = 2,
+        target_count = 2,
+        highlight_indices = listOf(0, 1),
+        instruction_short = "Cuenta los objetos conmigo.",
+    )
+    "N2" -> BoardCommandDto(
+        board_type = "BALANCE_SCALE",
+        theme = "comparacion",
+        left_count = 1,
+        right_count = 1,
+        instruction_short = "Compara los dos lados de la balanza.",
+    )
+    else -> BoardCommandDto(
+        board_type = "NONE",
+        instruction_short = "Mira la pizarra y cuenta despacio.",
+    )
+}
+
+/** Parsea y acota el comando de pizarra del proveedor sin transportar la solucion. */
+private fun boardCommandFrom(element: JsonObject): BoardCommandDto? {
+    val cmd = element["comando_pizarra"]?.jsonObject ?: return null
+    val type = cmd["board_type"]?.jsonPrimitive?.contentOrNull
+        ?.trim()?.uppercase()?.takeIf { it in BOARD_TYPES } ?: return null
+    fun boundedInt(name: String): Int? =
+        cmd[name]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.coerceIn(0, 20)
+    val indices = cmd["highlight_indices"]?.jsonArray
+        ?.mapNotNull { it.jsonPrimitive.contentOrNull?.toIntOrNull() }
+        ?.filter { it in 0..19 }
+        ?.distinct()
+        ?.take(10)
+        ?.takeIf { it.isNotEmpty() }
+    fun shortText(name: String, max: Int): String? =
+        cmd[name]?.jsonPrimitive?.contentOrNull
+            ?.let { sanitizePrompt(it).take(max).trim() }
+            ?.takeIf { it.isNotBlank() }
+    return BoardCommandDto(
+        board_type = type,
+        theme = shortText("theme", 40),
+        left_count = boundedInt("left_count"),
+        right_count = boundedInt("right_count"),
+        target_count = boundedInt("target_count"),
+        highlight_indices = indices,
+        instruction_short = shortText("instruction_short", 80),
+    )
 }
 
 /**
  * Extrae el contrato socratico de la respuesta del proveedor. Tolera bloques de
  * markdown alrededor del objeto y no lanza ante JSON malformado.
  */
-internal fun extractSocratic(raw: String): TutorSocraticResponse? {
+internal fun extractSocratic(raw: String, accepted: Boolean = false): TutorSocraticResponse? {
     val start = raw.indexOf('{')
     val end = raw.lastIndexOf('}')
     if (start < 0 || end <= start) return null
@@ -216,11 +348,15 @@ internal fun extractSocratic(raw: String): TutorSocraticResponse? {
         ?.trim()?.lowercase()
         ?.takeIf { it in SocraticText.UI_ACTIONS } ?: "ninguna"
     val nivel = element["nivel_pista"]?.jsonPrimitive?.contentOrNull?.toIntOrNull() ?: 0
+    val etapa = element["etapa_clase"]?.jsonPrimitive?.contentOrNull
+        ?.let { normalizeEtapa(it, accepted) }
     return TutorSocraticResponse(
         emocionAvatar = emocion,
         textoVoz = texto,
         accionUi = accion,
         nivelPista = nivel.coerceIn(0, 3),
+        etapaClase = etapa,
+        comandoPizarra = boardCommandFrom(element),
     )
 }
 
@@ -251,13 +387,25 @@ internal fun actionForLevel(level: Int): String = when (level.coerceIn(1, 3)) {
 }
 
 /** Respuesta socratica segura cuando el proveedor no devuelve nada usable. */
-internal fun fallbackSocratic(failedAttempts: Int, accepted: Boolean): TutorSocraticResponse {
+internal fun fallbackSocratic(
+    failedAttempts: Int,
+    accepted: Boolean,
+    conversational: Boolean = false,
+    missionId: String? = null,
+    lessonStage: String? = null,
+): TutorSocraticResponse {
+    val etapaClase = if (conversational) {
+        normalizeEtapa(if (accepted) "PRACTICING" else (lessonStage ?: "TEACHING"), accepted)
+    } else null
+    val comando = if (conversational) fallbackBoardCommand(missionId) else null
     if (accepted) {
         return TutorSocraticResponse(
             emocionAvatar = "celebrando",
             textoVoz = SocraticText.CELEBRATION_TEXT,
             accionUi = "habilitar_siguiente",
             nivelPista = 0,
+            etapaClase = etapaClase,
+            comandoPizarra = comando,
         )
     }
     val level = (failedAttempts + 1).coerceIn(1, 3)
@@ -266,6 +414,8 @@ internal fun fallbackSocratic(failedAttempts: Int, accepted: Boolean): TutorSocr
         textoVoz = "Mira la pizarra y cuenta despacio conmigo. Vamos paso a paso.",
         accionUi = actionForLevel(level),
         nivelPista = level,
+        etapaClase = etapaClase,
+        comandoPizarra = comando,
     )
 }
 
@@ -278,8 +428,11 @@ internal fun normalizeSocratic(
     raw: String,
     failedAttempts: Int,
     accepted: Boolean,
+    conversational: Boolean = false,
+    missionId: String? = null,
+    lessonStage: String? = null,
 ): TutorSocraticResponse {
-    val candidate = extractSocratic(raw) ?: legacySocratic(raw)
+    val candidate = extractSocratic(raw, accepted) ?: legacySocratic(raw)
     if (accepted) {
         // El acierto ya no puede filtrar una solucion: se conserva el texto
         // seguro del modelo si existe y, si no, la celebracion de respaldo.
@@ -289,12 +442,22 @@ internal fun normalizeSocratic(
             textoVoz = text.ifBlank { SocraticText.CELEBRATION_TEXT },
             accionUi = "habilitar_siguiente",
             nivelPista = 0,
+            etapaClase = if (conversational) {
+                normalizeEtapa(candidate?.etapaClase ?: "PRACTICING", accepted = true)
+            } else null,
+            comandoPizarra = if (conversational) {
+                candidate?.comandoPizarra ?: fallbackBoardCommand(missionId)
+            } else null,
         )
     }
-    if (candidate == null) return fallbackSocratic(failedAttempts, accepted = false)
+    if (candidate == null) {
+        return fallbackSocratic(failedAttempts, false, conversational, missionId, lessonStage)
+    }
     val level = (failedAttempts + 1).coerceIn(1, 3)
     val text = SocraticText.sanitizeVoice(candidate.textoVoz)
-    if (text.isBlank()) return fallbackSocratic(failedAttempts, accepted = false)
+    if (text.isBlank()) {
+        return fallbackSocratic(failedAttempts, false, conversational, missionId, lessonStage)
+    }
     val emotion = if (candidate.emocionAvatar == "celebrando") "animando" else candidate.emocionAvatar
     val action = if (candidate.accionUi == "habilitar_siguiente") actionForLevel(level) else candidate.accionUi
     return TutorSocraticResponse(
@@ -302,6 +465,12 @@ internal fun normalizeSocratic(
         textoVoz = text,
         accionUi = action,
         nivelPista = level,
+        etapaClase = if (conversational) {
+            normalizeEtapa(candidate.etapaClase ?: lessonStage, accepted = false)
+        } else null,
+        comandoPizarra = if (conversational) {
+            candidate.comandoPizarra ?: fallbackBoardCommand(missionId)
+        } else null,
     )
 }
 
@@ -350,7 +519,43 @@ internal fun buildTutorSystemPrompt(state: TutorStatePayload, learningNotes: Str
         scaffoldText + " " +
         "REGLA CERO SPOILERS: si respuesta_aceptada es false, NUNCA digas ni escribas la solucion. " +
         "Si es true, usa emocion_avatar celebrando y accion_ui habilitar_siguiente. " +
-        "Nunca digas que esta mal: usa animos como Estuviste muy cerca o Buen intento."
+        "Nunca digas que esta mal: usa animos como Estuviste muy cerca o Buen intento." +
+        buildConversationalSection(state)
+}
+
+/** Contexto conversacional, de mision y de pizarra anadido al prompt del tutor. */
+private fun buildConversationalSection(state: TutorStatePayload): String {
+    val historyText = if (state.conversation_history.isEmpty()) {
+        "Historial de conversacion: vacio. Presenta la actividad con calidez."
+    } else {
+        "Historial de conversacion reciente (mas antiguo primero, maximo 8 turnos):\n" +
+            state.conversation_history.joinToString("\n") { turn ->
+                "${turn.role}: ${sanitizePrompt(turn.text).take(300)}"
+            } +
+            "\nUsalo para no repetir la misma pregunta y para avanzar con coherencia."
+    }
+    val missionText = state.mission_id?.takeIf { it.isNotBlank() }?.let {
+        "Mision activa: ${sanitizePrompt(it).take(10)}. Usa OBJECTS_COUNT para conteo de objetos y " +
+            "BALANCE_SCALE para comparar cantidades. Nunca incluyas la respuesta del ejercicio."
+    } ?: "Sin mision activa: usa board_type NONE salvo que la conversacion pida expresamente una pizarra."
+    val stageText = state.lesson_stage?.let {
+        "Etapa informada por el juego: $it. Respétala; si el nino no ha demostrado comprension real, " +
+            "no marques MASTERED y vuelve a guiar."
+    } ?: "Etapa no informada: elige la etapa pedagogica segun el historial y los intentos fallidos."
+    val boardText = state.board_event?.let {
+        "Evento de pizarra reciente: ${sanitizePrompt(it).take(30)}. Comentalo con una frase breve."
+    } ?: ""
+    return """
+        $historyText
+        $missionText
+        $stageText
+        $boardText
+        Eres un tutor vivo y conversacional: responde a lo que el nino acaba de decir, no a una frase suelta.
+        Pedagogia viva: constructivismo (el nino descubre), cognitivismo CPA (concreto, pictorico, abstracto) y conductismo (refuerzo breve del esfuerzo). No nombres estas teorias.
+        Escribe 1 o 2 frases calidas y naturales, listas para leer en voz alta por TTS.
+        Nunca reganes ni des la respuesta sin guiar antes con una pista o una pregunta. Celebra solo el acierto real; MASTERED exige comprension demostrada.
+        Si incluyes comando_pizarra, usa board_type OBJECTS_COUNT, BALANCE_SCALE o NONE. El theme y la instruction_short jamas revelan la solucion.
+    """.trimIndent()
 }
 
 private val learningTopics = mapOf(
@@ -400,6 +605,23 @@ private fun ApplicationCall.sessionToken(): String? {
         ?.trim()
     if (!auth.isNullOrBlank()) return auth
     return request.headers["X-Haru-Session"]?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+/** Turno de conversación para el historial (versión internal del dominio). */
+@Serializable
+internal data class ConversationTurn(
+    val role: String,  // "HARU" o "STUDENT"
+    val text: String,
+) {
+    init {
+        require(role in CONVERSATION_ROLES) { "Role debe ser HARU o STUDENT" }
+        require(text.isNotBlank()) { "El texto del turno no puede estar vacío" }
+    }
+
+    companion object {
+        fun haru(text: String) = ConversationTurn("HARU", text)
+        fun student(text: String) = ConversationTurn("STUDENT", text)
+    }
 }
 
 fun Application.configureRouting(
@@ -513,6 +735,19 @@ fun Application.configureRouting(
                 val enunciadoSanitizado = sanitizePrompt(body.enunciado).take(300)
                 val objetivoSanitizado = sanitizePrompt(body.objetivo_pedagogico).take(100)
                 val respuestaNinoSanitizada = sanitizePrompt(body.respuesta_del_nino).take(50)
+                val conversationHistory = body.conversation_history.takeLast(8).mapNotNull { turn ->
+                    val text = sanitizePrompt(turn.text).take(500).trim()
+                    if (text.isBlank()) return@mapNotNull null
+                    ConversationTurn(
+                        role = turn.role.trim().uppercase().takeIf { it in CONVERSATION_ROLES } ?: "STUDENT",
+                        text = text,
+                    )
+                }
+                val missionId = body.mission_id?.trim()?.uppercase()?.take(10)
+                val lessonStage = body.lesson_stage?.trim()?.uppercase()?.takeIf { it in LESSON_STAGES }
+                val boardEvent = body.board_event?.trim()?.uppercase()?.take(30)
+                val conversational = conversationHistory.isNotEmpty() ||
+                    missionId != null || lessonStage != null || boardEvent != null
                 val state = TutorStatePayload(
                     nivel = body.nivel ?: 1,
                     operacion = operacion,
@@ -524,6 +759,10 @@ fun Application.configureRouting(
                     enunciado = enunciadoSanitizado,
                     objetivo_pedagogico = objetivoSanitizado,
                     respuesta_del_nino = respuestaNinoSanitizada,
+                    conversation_history = conversationHistory,
+                    mission_id = missionId,
+                    lesson_stage = lessonStage,
+                    board_event = boardEvent,
                 )
                 val systemPrompt = buildTutorSystemPrompt(state, learningNotes)
 
@@ -563,7 +802,10 @@ fun Application.configureRouting(
                         ?.jsonPrimitive?.content
                         .orEmpty()
                     if (rawText.isBlank()) {
-                        call.respond(HttpStatusCode.BadGateway, mapOf("error" to "respuesta vacia del tutor"))
+                        call.respond(
+                            HttpStatusCode.OK,
+                            fallbackSocratic(intentosFallidos, aceptada, conversational, missionId, lessonStage),
+                        )
                         return@post
                     }
                     if (sessionToken != null) {
@@ -577,7 +819,14 @@ fun Application.configureRouting(
                     }
                     call.respond(
                         HttpStatusCode.OK,
-                        normalizeSocratic(rawText, intentosFallidos, aceptada),
+                        normalizeSocratic(
+                            rawText,
+                            intentosFallidos,
+                            aceptada,
+                            conversational,
+                            missionId,
+                            lessonStage,
+                        ),
                     )
                 } catch (_: Exception) {
                     call.respond(HttpStatusCode.BadGateway, mapOf("error" to "error en proxy"))

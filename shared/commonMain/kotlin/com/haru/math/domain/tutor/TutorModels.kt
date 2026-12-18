@@ -81,6 +81,24 @@ enum class TutorUiAction(val wire: String) {
  * El objeto no tiene campo para la solucion ni para datos del menor, de modo que
  * el contrato mismo impide transportarlos.
  */
+/** Comando de pizarra que el tutor puede pedir en una leccion conversacional. */
+@Serializable
+data class TutorBoardCommand(
+    @SerialName("board_type")
+    val boardType: com.haru.math.domain.curriculum.MissionBoardType,
+    val theme: String? = null,
+    @SerialName("left_count")
+    val leftCount: Int? = null,
+    @SerialName("right_count")
+    val rightCount: Int? = null,
+    @SerialName("target_count")
+    val targetCount: Int? = null,
+    @SerialName("highlight_indices")
+    val highlightIndices: List<Int> = emptyList(),
+    @SerialName("instruction_short")
+    val instructionShort: String? = null,
+)
+
 @Serializable
 data class TutorResponseSocratic(
     @SerialName("emocion_avatar")
@@ -91,6 +109,12 @@ data class TutorResponseSocratic(
     val accionUi: TutorUiAction,
     @SerialName("nivel_pista")
     val nivelPista: Int,
+    /** Etapa pedagogica de esta respuesta. Solo presente en flujos conversacionales. */
+    @SerialName("etapa_clase")
+    val etapaClase: LessonStage? = null,
+    /** Pizarra sugerida por el tutor. Opcional; ausente equivale a NONE. */
+    @SerialName("comando_pizarra")
+    val comandoPizarra: TutorBoardCommand? = null,
 )
 
 data class TutorReply(
@@ -142,7 +166,97 @@ data class TutorContext(
      * para no romper las construcciones existentes de [TutorContext].
      */
     val intentos_fallidos: Int = 0,
+    /**
+     * Historial de conversación con el tutor (maximo 8 turnos recientes).
+     * Cada turno usa "role" HARU o STUDENT y "text" sanitizado antes de enviarlo.
+     */
+    val conversation_history: List<ConversationTurn> = emptyList(),
+    /**
+     * Identificador de la misión activa (N1, N2, etc.) o null si no hay.
+     */
+    val mission_id: String? = null,
+    /**
+     * Etapa del lesson: TEACHING, EXPLORING, PRACTICING, MASTERED.
+     */
+    val lesson_stage: LessonStage? = null,
+    /**
+     * Evento del tablero: BOARD_EVENT para notificar acciones del niño.
+     */
+    val board_event: BoardEvent? = null,
 )
+
+/**
+ * Un turno de conversación en el historial.
+ */
+@Serializable
+data class ConversationTurn(
+    val role: String,  // "HARU" o "STUDENT"
+    val text: String,
+) {
+    init {
+        require(role in listOf("HARU", "STUDENT")) { "Role debe ser HARU o STUDENT" }
+        require(text.isNotBlank()) { "El texto del turno no puede estar vacío" }
+    }
+
+    companion object {
+        fun haru(text: String) = ConversationTurn("HARU", text)
+        fun student(text: String) = ConversationTurn("STUDENT", text)
+
+        @Deprecated("Usar student(text)", ReplaceWith("student(text)"))
+        fun user(text: String) = student(text)
+
+        @Deprecated("Usar haru(text)", ReplaceWith("haru(text)"))
+        fun assistant(text: String) = haru(text)
+    }
+}
+
+/**
+ * Etapas del lesson según el esquema pedagogico.
+ */
+@Serializable
+enum class LessonStage {
+    TEACHING,
+    EXPLORING,
+    PRACTICING,
+    MASTERED,
+    ;
+
+    companion object {
+        fun fromString(value: String?): LessonStage = when (value?.uppercase()) {
+            "TEACHING", "ENSEñanza" -> TEACHING
+            "EXPLORING", "EXPLORACIÓN" -> EXPLORING
+            "PRACTICING", "PRACTICA" -> PRACTICING
+            "MASTERED", "DOMINADO" -> MASTERED
+            else -> TEACHING
+        }
+    }
+}
+
+/**
+ * Tipos de eventos del tablero para notificar al tutor.
+ */
+@Serializable
+enum class BoardEvent {
+    OBJECT_PLACED,
+    OBJECT_REMOVED,
+    SCALE_BALANCED,
+    SCALE_TIPPED_LEFT,
+    SCALE_TIPPED_RIGHT,
+    COUNT_COMPLETED,
+    ;
+
+    companion object {
+        fun fromString(value: String?): BoardEvent = when (value?.uppercase()) {
+            "OBJECT_PLACED" -> OBJECT_PLACED
+            "OBJECT_REMOVED" -> OBJECT_REMOVED
+            "SCALE_BALANCED" -> SCALE_BALANCED
+            "SCALE_TIPPED_LEFT" -> SCALE_TIPPED_LEFT
+            "SCALE_TIPPED_RIGHT" -> SCALE_TIPPED_RIGHT
+            "COUNT_COMPLETED" -> COUNT_COMPLETED
+            else -> OBJECT_PLACED
+        }
+    }
+}
 
 interface TutorClient {
     suspend fun ask(context: TutorContext): TutorReply
