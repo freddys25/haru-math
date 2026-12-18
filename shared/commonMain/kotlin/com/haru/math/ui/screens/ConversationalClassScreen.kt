@@ -30,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haru.math.domain.curriculum.MissionBoardType
 import com.haru.math.presentation.ClassVoicePhase
@@ -166,7 +167,7 @@ fun ConversationalClassScreen(
                         minHeight = HaruDimens.TouchTarget,
                     ).weight(1f),
                 ) {
-                    Text(text = "Hablar")
+                    Text(text = "Hablar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
                 Button(
                     onClick = {
@@ -181,7 +182,7 @@ fun ConversationalClassScreen(
                     ).weight(1f),
                     enabled = draft.isNotBlank(),
                 ) {
-                    Text(text = "Enviar")
+                    Text(text = "Enviar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
                 Button(
                     onClick = onRepeatRequested,
@@ -190,7 +191,7 @@ fun ConversationalClassScreen(
                         minHeight = HaruDimens.TouchTarget,
                     ).weight(1f),
                 ) {
-                    Text(text = "Repetir")
+                    Text(text = "Repetir", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
                 Button(
                     onClick = onBack,
@@ -199,7 +200,7 @@ fun ConversationalClassScreen(
                         minHeight = HaruDimens.TouchTarget,
                     ).weight(1f),
                 ) {
-                    Text(text = "Salir")
+                    Text(text = "Salir", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
             }
             if (state.isSavingProgress) {

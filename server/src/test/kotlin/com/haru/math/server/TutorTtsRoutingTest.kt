@@ -115,4 +115,48 @@ class TutorTtsRoutingTest {
         assertEquals("test-eleven-key", seenHeader)
         assertEquals(4, ok.bodyAsBytes().size)
     }
+
+    @Test
+    fun `tts returns 502 when upstream returns 500`() = testApplication {
+        val mockEngine = MockEngine { request ->
+            respond(
+                content = """{"error": "internal server error", "message": "algo salio mal"}""",
+                status = HttpStatusCode.InternalServerError,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val mockClient = createBffHttpClient(mockEngine)
+        application {
+            configurePlugins()
+            configureRouting(httpClient = mockClient, secrets = FakeSecrets())
+        }
+
+        val res = client.post("/tts") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"texto": "Hola Haru"}""")
+        }
+        assertEquals(HttpStatusCode.BadGateway, res.status)
+        val body = res.bodyAsText()
+        assertTrue(body.contains("tts remoto no disponible"))
+    }
+
+    @Test
+    fun `tts returns 502 when upstream throws network exception`() = testApplication {
+        val mockEngine = MockEngine { request ->
+            throw java.net.SocketTimeoutException("Connection timed out")
+        }
+        val mockClient = createBffHttpClient(mockEngine)
+        application {
+            configurePlugins()
+            configureRouting(httpClient = mockClient, secrets = FakeSecrets())
+        }
+
+        val res = client.post("/tts") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"texto": "Hola Haru"}""")
+        }
+        assertEquals(HttpStatusCode.BadGateway, res.status)
+        val body = res.bodyAsText()
+        assertTrue(body.contains("error en proxy tts"))
+    }
 }

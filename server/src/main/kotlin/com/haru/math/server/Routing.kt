@@ -23,6 +23,9 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.slf4j.LoggerFactory
+
+private val logger = LoggerFactory.getLogger("Routing")
 
 fun createBffHttpClient(engine: HttpClientEngine? = null): HttpClient {
     val config: HttpClientConfig<*>.() -> Unit = {
@@ -872,6 +875,13 @@ fun Application.configureRouting(
                         setBody(bffJson.encodeToString(payload))
                     }
                     if (!response.status.isSuccess()) {
+                        val httpCode = response.status.value
+                        val bodyPreview = try {
+                            response.bodyAsText().take(200)
+                        } catch (_: Exception) {
+                            "no se pudo leer cuerpo"
+                        }
+                        logger.warn("ElevenLabs TTS fallo: HTTP {} - cuerpo sanitizado: {}", httpCode, bodyPreview)
                         call.response.headers.append("X-Haru-Tts-Cache", CacheStatus.MISS.name)
                         call.respond(HttpStatusCode.BadGateway, mapOf("error" to "tts remoto no disponible"))
                         return@post
@@ -898,6 +908,8 @@ fun Application.configureRouting(
                     call.response.headers.append("X-Haru-Tts-Cache", CacheStatus.MISS.name)
                     call.respondBytes(audioBytes, responseContentType)
                 } catch (e: Exception) {
+                    val errorMsg = e::class.simpleName ?: "Exception"
+                    logger.warn("ElevenLabs TTS fallo: {} - sin respuesta HTTP", errorMsg)
                     call.response.headers.append("X-Haru-Tts-Cache", CacheStatus.BYPASS.name)
                     call.respond(HttpStatusCode.BadGateway, mapOf("error" to "error en proxy tts"))
                 }
