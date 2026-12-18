@@ -148,6 +148,7 @@ class ExercisePresenter(
             levelTitle = spec.title,
             levelGoal = promptBuilder.friendlyGoal(levelId.level, spec.operation.name),
             stageActionPrompt = exercise.pedagogy.stageActionPrompt,
+            failedAttempts = 0,
         )
         avatar.setEmotion(HaruEmotion.ANIMO_CURIOSO)
         noteInteraction()
@@ -375,6 +376,7 @@ class ExercisePresenter(
                 denominator = "",
                 signNegative = false,
                 stageActionPrompt = candidate.pedagogy.stageActionPrompt,
+                failedAttempts = 0, // Reiniciar contador para nuevo intento
             )
         }
         avatar.setEmotion(HaruEmotion.EXPLICANDO)
@@ -388,6 +390,8 @@ class ExercisePresenter(
         val state = _uiState.value
         val exercise = state.exercise ?: return
         val result = math.evaluate(exercise, state.answer)
+        // Incrementar failedAttempts cuando la respuesta es incorrecta
+        val newFailedAttempts = if (!result.correct) state.failedAttempts + 1 else state.failedAttempts
         val solved = if (result.correct) state.solvedInLesson + 1 else state.solvedInLesson
         val completed = solved >= state.lessonTotal
 
@@ -415,9 +419,10 @@ class ExercisePresenter(
                 tutorReply = TutorReply(emotion, feedback),
                 solvedInLesson = solved,
                 lessonCompleted = completed,
+                failedAttempts = newFailedAttempts,
             )
         }
-        logQaState("check correct=${result.correct} diagnosis=${result.diagnosis.wireName}")
+        logQaState("check correct=${result.correct} diagnosis=${result.diagnosis.wireName} failedAttempts=$newFailedAttempts")
         speak(feedback, emotion)
 
         if (!result.correct) {
@@ -580,6 +585,7 @@ class ExercisePresenter(
             andamiaje = exercise?.scaffold?.name.orEmpty(),
             vocabulo_clave = exercise?.visual?.label.orEmpty(),
             objetivo_pedagogico = spec?.pedagogicalGoal.orEmpty(),
+            intentos_fallidos = state.failedAttempts,
         )
     }
 

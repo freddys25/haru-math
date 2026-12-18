@@ -82,6 +82,9 @@ class BffClientTest {
                 "pregunta",
                 "intentos_fallidos",
                 "respuesta_aceptada",
+                "enunciado",
+                "objetivo_pedagogico",
+                "respuesta_del_nino",
             ),
             payload.keys,
         )

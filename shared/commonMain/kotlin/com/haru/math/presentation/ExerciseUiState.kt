@@ -35,4 +35,6 @@ data class ExerciseUiState(
     val countedIndices: Set<Int> = emptySet(),
     val objetosContados: Int = 0,
     val backgroundColor: Int = 0xFFFFFFFF.toInt(),
+    /** Equivocaciones acumuladas antes de esta respuesta correcta. */
+    val failedAttempts: Int = 0,
 )
