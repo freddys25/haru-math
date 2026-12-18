@@ -17,13 +17,14 @@ import android.os.SystemClock
 import android.util.Log
 import com.haru.math.BuildConfig
 import com.haru.math.data.settings.ParentalSettingsStore
-import com.haru.math.data.voice.VoiceMode
 import com.haru.math.data.tutor.BffTutorClient
 import com.haru.math.data.tutor.GeminiTutorClient
+import com.haru.math.data.voice.AndroidSpeechVoiceListener
+import com.haru.math.data.voice.BffTtsClient
 import com.haru.math.data.voice.ElevenLabsTtsClient
 import com.haru.math.data.voice.NativeTtsEngine
+import com.haru.math.data.voice.VoiceCoordination
 import com.haru.math.data.voice.VoiceManager
-import com.haru.math.data.voice.VoskVoiceListener
 import com.haru.math.domain.curriculum.CurriculumRepository
 import com.haru.math.domain.lab.LabNarrator
 import com.haru.math.domain.math.MathEvaluationEngine
@@ -61,33 +62,50 @@ class AppContainer(context: Context, private val lifecycleScope: (() -> Coroutin
         nativeFallback = { nativeTts },
         onError = { voiceError.value = it },
     )
-    val bffTts = com.haru.math.data.voice.BffTtsVoiceOutput(
+    /** Pausa mutua real entre TTS y micrófono. */
+    val voiceCoordination = VoiceCoordination()
+    private val bffTtsClient = BffTtsClient(sessionTokenProvider = { _sessionToken.value })
+    val bffTts: com.haru.math.data.voice.BffTtsVoiceOutput = com.haru.math.data.voice.BffTtsVoiceOutput(
         context = appContext,
+        bffTtsClient = bffTtsClient,
         nativeFallback = { nativeTts },
         onError = { voiceError.value = it },
+        onFallback = { voice.markNativeFallback() },
     )
-    val voice = VoiceManager(
+    val voice: VoiceManager = VoiceManager(
         context = appContext,
-        modeProvider = {
-            val mode = settings.voiceMode()
-            if (mode == VoiceMode.ELEVEN_LABS && settings.elevenLabsApiKey().isBlank()) {
-                VoiceMode.BFF_TTS
-            } else {
-                mode
-            }
-        },
-        useElevenLabsProvider = { settings.useElevenLabsTts() },
-        elevenLabs = elevenLabs,
         bffTts = bffTts,
         native = nativeTts,
+        coordination = voiceCoordination,
     )
-    /** Nivel RMS del micrófono para el aro pulsante de Haru. */
-    val micRms = MutableStateFlow(0f)
-    val speech = VoskVoiceListener(
+    /**
+     * Listener nativo principal: `SpeechRecognizer` sin modelos descargados ni
+     * dependencia de Vosk en arranque.
+     */
+    val speech = AndroidSpeechVoiceListener(
         context = appContext,
+        coordination = voiceCoordination,
         speakingProvider = { voice.isSpeaking },
         onLevel = { micRms.value = it },
     )
+    init {
+        voiceCoordination.onCancelListening = { speech.cancelListening() }
+        voiceCoordination.onStopTts = { voice.stop() }
+    }
+
+    /** Nivel RMS del micrófono para el aro pulsante de Haru. */
+    val micRms = MutableStateFlow(0f)
+
+    /** Avisos amables cuando el permiso o el servicio de voz no están disponibles. */
+    val voiceNotice = MutableStateFlow<String?>(null)
+
+    fun showVoiceNotice(message: String) {
+        voiceNotice.value = message
+    }
+
+    fun clearVoiceNotice() {
+        voiceNotice.value = null
+    }
     val conversation = VoiceConversationController(
         speechInput = speech,
         voiceOutput = voice,
@@ -129,7 +147,7 @@ class AppContainer(context: Context, private val lifecycleScope: (() -> Coroutin
     }
 
     /**
-     * Prueba QA completa del avatar y la voz. Usa los componentes reales (Vosk,
+     * Prueba QA completa del avatar y la voz. Usa los componentes reales (SpeechRecognizer,
      * Gemini, TTS) pero inyecta la transcripción para que no dependa del micrófono.
      */
     suspend fun debugTestAvatarVoice(
@@ -145,10 +163,10 @@ class AppContainer(context: Context, private val lifecycleScope: (() -> Coroutin
         val voskOk = runCatching {
             speech.startListening()
             val heard = withTimeout(8_000) { speech.stopAndTranscribe() }
-            Log.i(TAG, "QA_VOSK transcript=${heard.transcript.orEmpty()} note=${heard.note}")
+            Log.i(TAG, "QA_SPEECH transcript=${heard.transcript.orEmpty()} note=${heard.note}")
             true
         }.getOrElse { error ->
-            Log.e(TAG, "QA_VOSK FAIL ${error.javaClass.simpleName}: ${error.message}")
+            Log.e(TAG, "QA_SPEECH FAIL ${error.javaClass.simpleName}: ${error.message}")
             false
         }
 

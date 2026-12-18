@@ -2,7 +2,9 @@ package com.haru.math
 
 import com.haru.math.ui.avatar.AIAvatarController
 import com.haru.math.ui.avatar.AvatarEmotion
+import com.haru.math.ui.avatar.AvatarVoicePhase
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -96,5 +98,37 @@ class AIAvatarControllerTest {
         assertEquals(-1.0f, controller.pupilOffset.x, 0.05f)
         assertEquals(1.0f, controller.pupilOffset.y, 0.05f)
         assertTrue("La cabeza debe girar hacia la izquierda", controller.headAngleX < -7f)
+    }
+
+    @Test
+    fun `hablar o escuchar congela los gestos autonomos del avatar`() {
+        controller.setVoicePhase(AvatarVoicePhase.SPEAKING)
+        repeat(400) { controller.update(0.05f) }
+        assertEquals(0, controller.autonomousActionCount)
+
+        controller.setVoicePhase(AvatarVoicePhase.LISTENING)
+        repeat(400) { controller.update(0.05f) }
+        assertEquals(0, controller.autonomousActionCount)
+
+        controller.setVoicePhase(AvatarVoicePhase.IDLE)
+        repeat(300) { controller.update(0.05f) }
+        assertTrue(
+            "Solo en reposo se permiten micro-gestos",
+            controller.autonomousActionCount > 0,
+        )
+    }
+
+    @Test
+    fun `emocion pedagogica se retiene al menos cinco segundos`() {
+        controller.setEmotion(AvatarEmotion.EXPLICANDO)
+        controller.markTutorEmotion()
+        assertFalse(controller.canRunAutonomousAction())
+
+        repeat(90) { controller.update(0.05f) }
+        assertFalse("La retencion pedagoga aun esta activa", controller.canRunAutonomousAction())
+
+        repeat(30) { controller.update(0.05f) }
+        assertTrue("Terminada la retencion vuelven los micro-gestos", controller.canRunAutonomousAction())
+        assertEquals(AvatarEmotion.EXPLICANDO, controller.emotion)
     }
 }

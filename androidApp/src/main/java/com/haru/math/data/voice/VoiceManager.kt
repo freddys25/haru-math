@@ -2,8 +2,6 @@
 
 import android.content.Context
 import com.haru.math.domain.tutor.HaruEmotion
-import com.haru.math.domain.tutor.HaruPromptBuilder
-import com.haru.math.domain.tutor.TutorReply
 import com.haru.math.domain.tutor.VoiceOutput
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -21,35 +19,35 @@ enum class VoiceMode {
 }
 
 /**
- * Fachada unica de salida de voz.
+ * Fachada única de salida de voz.
  *
- * ElevenLabs se usa solo cuando los padres lo eligen y la clave esta configurada.
- * BFF_TTS utiliza el gateway Ktor para TTS neuronal sin exponer claves.
- * Si no hay clave, falla la red o se agota la cuota, se cae silenciosamente al
- * TextToSpeech nativo en espanol, modulando pitch y speechRate segun [EMOCION:...].
- * El TTS nativo prioriza voces femeninas espanolas; ElevenLabs ordena primero
- * las voces con labels.gender = female en el selector parental.
+ * Toda la voz neuronal de Haru pasa por `BFF_TTS`: el gateway custodia la clave
+ * de ElevenLabs, aplica caché y recibe la sesión activa. `NativeTtsEngine` queda
+ * reservado como único fallback automático dentro de [BffTtsVoiceOutput] ante
+ * error de red, timeout o servidor del BFF.
+ *
+ * Además coordina la pausa mutua con el micrófono: hablar cancela la escucha y
+ * abrir el micrófono detiene cualquier reproducción en curso.
  */
 class VoiceManager(
     context: Context,
-    private val modeProvider: () -> VoiceMode,
-    private val elevenLabs: ElevenLabsVoiceOutput,
     private val bffTts: BffTtsVoiceOutput,
-    private val useElevenLabsProvider: () -> Boolean = { modeProvider() == VoiceMode.ELEVEN_LABS },
-    private val useBffTtsProvider: () -> Boolean = { modeProvider() == VoiceMode.BFF_TTS },
     private val native: NativeTtsEngine = NativeTtsEngine(context),
-    private val promptBuilder: HaruPromptBuilder = HaruPromptBuilder(),
+    private val coordination: VoiceCoordination = VoiceCoordination(),
 ) : VoiceOutput {
 
     private val _speaking = MutableStateFlow(false)
     val speaking: StateFlow<Boolean> = _speaking
 
     private val _lastEngine = MutableStateFlow("NONE")
-    /** Motor usado en la ultima reproduccion: ELEVEN_LABS, BFF_TTS o NATIVE:<voice>. */
+    /** Motor usado en la última reproducción: BFF_TTS o NATIVE_FALLBACK. */
     val lastEngine: StateFlow<String> = _lastEngine
 
-    /** true mientras Haru esta hablando; el microfono debe permanecer cerrado. */
+    /** true mientras Haru está hablando; el micrófono debe permanecer cerrado. */
     val isSpeaking: Boolean get() = _speaking.value
+
+    /** Coordinación compartida con el listener de voz nativo. */
+    val voiceCoordination: VoiceCoordination get() = coordination
 
     override fun speak(
         text: String,
@@ -57,69 +55,51 @@ class VoiceManager(
         onAmplitude: (Float) -> Unit,
         onDone: () -> Unit,
     ) {
-        stop()
-        _speaking.value = true
-        val done = {
-            _speaking.value = false
-            onAmplitude(0f)
-            onDone()
-        }
-        val selected = selectVoiceOutput(tenLabsConfigured = useElevenLabsProvider() && elevenLabs.isConfigured())
-        val engineName = _lastEngine.value
-        _lastEngine.value = engineName
-        selected.speak(text, emotion, onAmplitude, done)
+        beginSpeech()
+        bffTts.speak(text, emotion, onAmplitude, finishCallback(onAmplitude, onDone))
     }
-
-    private fun selectVoiceOutput(tenLabsConfigured: Boolean): VoiceOutput {
-        val useBff = useBffTtsProvider()
-        val useEleven = tenLabsConfigured
-        return when {
-            useBff -> {
-                _lastEngine.value = "BFF_TTS"
-                bffTts
-            }
-            useEleven -> {
-                _lastEngine.value = "ELEVEN_LABS"
-                elevenLabs
-            }
-            else -> {
-                _lastEngine.value = "NATIVE:" + naturalSelectedVoiceName()
-                native
-            }
-        }
-    }
-
-    private fun naturalSelectedVoiceName(): String = native.selectedVoiceName.value.ifBlank { "system" }
 
     override fun playTest(onAmplitude: (Float) -> Unit, onDone: () -> Unit) {
-        stop()
-        _speaking.value = true
-        val done = {
-            _speaking.value = false
-            onAmplitude(0f)
-            onDone()
-        }
-        val select = selectVoiceOutput(tenLabsConfigured = useElevenLabsProvider() && elevenLabs.isConfigured())
-        select.playTest(onAmplitude, done)
+        beginSpeech()
+        bffTts.playTest(onAmplitude, finishCallback(onAmplitude, onDone))
     }
 
     override fun speakReply(raw: String, onAmplitude: (Float) -> Unit, onDone: () -> Unit) {
+        beginSpeech()
+        bffTts.speakReply(raw, onAmplitude, finishCallback(onAmplitude, onDone))
+    }
+
+    private fun beginSpeech() {
         stop()
-        _speaking.value = true
-        val done = {
-            _speaking.value = false
-            onAmplitude(0f)
-            onDone()
+        _lastEngine.value = when (VoiceRoutingPolicy.route()) {
+            VoiceRoute.BFF_TTS -> "BFF_TTS"
+            VoiceRoute.ELEVEN_LABS -> "BFF_TTS"
+            VoiceRoute.NATIVE_FALLBACK -> "NATIVE_FALLBACK"
         }
-        val select = selectVoiceOutput(tenLabsConfigured = useElevenLabsProvider() && elevenLabs.isConfigured())
-        select.speakReply(raw, onAmplitude, done)
+        coordination.onSpeechStarted()
+        _speaking.value = true
+    }
+
+    /** Lo marca [BffTtsVoiceOutput] cuando el BFF falla y entra el TTS nativo. */
+    fun markNativeFallback() {
+        _lastEngine.value = "NATIVE_FALLBACK"
+    }
+
+    private fun finishCallback(
+        onAmplitude: (Float) -> Unit,
+        onDone: () -> Unit,
+    ): () -> Unit = {
+        _speaking.value = false
+        coordination.onSpeechEnded()
+        onAmplitude(0f)
+        onDone()
     }
 
     override fun stop() {
-        elevenLabs.stop()
         bffTts.stop()
         native.stop()
         _speaking.value = false
+        coordination.onSpeechEnded()
     }
 
     fun shutdown() {
