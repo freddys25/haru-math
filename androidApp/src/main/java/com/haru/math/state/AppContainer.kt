@@ -2,6 +2,7 @@ package com.haru.math.state
 
 import android.content.Context
 import androidx.lifecycle.lifecycleScope
+import com.haru.math.presentation.ConversationalClassPresenter
 import com.haru.math.presentation.MapViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -16,6 +17,7 @@ import java.util.concurrent.atomic.AtomicReference
 import android.os.SystemClock
 import android.util.Log
 import com.haru.math.BuildConfig
+import com.haru.math.data.BffHttpClient
 import com.haru.math.data.settings.ParentalSettingsStore
 import com.haru.math.data.tutor.BffTutorClient
 import com.haru.math.data.tutor.GeminiTutorClient
@@ -112,6 +114,17 @@ class AppContainer(context: Context, private val lifecycleScope: (() -> Coroutin
         avatar = avatarController,
         tutor = bffTutor,
         speakingProvider = { voice.isSpeaking },
+    )
+
+    private val bffProgress = BffHttpClient()
+
+    /** Presentador de la clase de tres zonas para las misiones N1 y N2. */
+    val conversationalClass = ConversationalClassPresenter(
+        tutor = bffTutor,
+        progress = progress,
+        bff = ConversationalClassPresenter.BffProgressWriter { token ->
+            bffProgress.saveProgress(token, progress.get().toDto())
+        },
     )
 
     val onboardingViewModel = OnboardingViewModel(
