@@ -1,10 +1,12 @@
 package com.haru.math.ui
 
 import android.Manifest
+import android.content.pm.PackageManager
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -30,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.haru.math.BuildConfig
 import com.haru.math.data.BffHttpClient
+import com.haru.math.data.voice.SpeechErrorMessages
 import com.haru.math.debug.DebugCommand
 import com.haru.math.debug.DebugTestBridge
 import com.haru.math.domain.curriculum.CurriculumNode
@@ -102,6 +105,7 @@ fun HaruMathApp(container: AppContainer) {
     val listening by container.avatarController.listening.collectAsState()
     val micRms by container.micRms.collectAsState()
     val avatarEmotion by container.avatarController.emotion.collectAsState()
+    val voiceNotice by container.voiceNotice.collectAsState()
     val interactionState = when {
         speaking -> HaruInteractionState.SPEAKING
         listening -> HaruInteractionState.LISTENING
@@ -163,15 +167,26 @@ fun HaruMathApp(container: AppContainer) {
     val micPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        if (granted) startDirectVoice()
-        else if (screen is Screen.Exercise) container.exerciseViewModel.onVoicePermissionDenied()
+        if (granted) {
+            startDirectVoice()
+        } else {
+            container.showVoiceNotice(SpeechErrorMessages.PERMISSION_TEXT)
+            if (screen is Screen.Exercise) container.exerciseViewModel.onVoicePermissionDenied()
+        }
     }
 
     val onAvatarTapped: () -> Unit = {
         when (interactionState) {
             HaruInteractionState.IDLE -> {
-                if (container.speech.available) startDirectVoice()
-                else micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                val granted = ContextCompat.checkSelfPermission(
+                    updateContext,
+                    Manifest.permission.RECORD_AUDIO,
+                ) == PackageManager.PERMISSION_GRANTED
+                when {
+                    !granted -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                    container.speech.available -> startDirectVoice()
+                    else -> container.showVoiceNotice(SpeechErrorMessages.SERVICE_TEXT)
+                }
             }
             HaruInteractionState.LISTENING -> appScope.launch {
                 container.speech.stopAndTranscribe()
@@ -185,9 +200,6 @@ fun HaruMathApp(container: AppContainer) {
 
     var loadedExercise by remember { mutableStateOf<String?>(null) }
     var loadedLab by remember { mutableStateOf<Int?>(null) }
-
-    // Descarga/descomprime el modelo Vosk en segundo plano desde el primer arranque.
-    LaunchedEffect(Unit) { container.speech.warmUp() }
 
     LaunchedEffect(screen) {
         when (val current = screen) {
@@ -423,6 +435,20 @@ fun HaruMathApp(container: AppContainer) {
                         loadedExercise = raw
                         screen = Screen.Exercise(raw)
                         showSettings = false
+                    }
+                },
+            )
+        }
+
+        val activeNotice = voiceNotice
+        if (activeNotice != null) {
+            AlertDialog(
+                onDismissRequest = { container.clearVoiceNotice() },
+                title = { Text("Voz de Haru") },
+                text = { Text(activeNotice) },
+                confirmButton = {
+                    androidx.compose.material.Button(onClick = { container.clearVoiceNotice() }) {
+                        Text("Entendido")
                     }
                 },
             )

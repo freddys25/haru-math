@@ -14,6 +14,9 @@ import kotlin.random.Random
 // AvatarEmotion y EnergeticGesture están definidos en :shared/commonMain
 // Este archivo mantiene la implementación del controlador 2.5D que consume esas enums.
 
+/** Fase de interacción que decide si el avatar puede actuar por su cuenta. */
+enum class AvatarVoicePhase { IDLE, SPEAKING, LISTENING }
+
 /** Resorte amortiguado 1D (Hooke). */
 class Spring1D(
     private val stiffness: Float = 140f,
@@ -95,6 +98,11 @@ class AIAvatarController {
 
     // --- Internos ---
     private var elapsedTime = 0f
+    private var voicePhase = AvatarVoicePhase.IDLE
+    private var emotionHoldRemaining = 0f
+    private var microBreathBias = 0f
+    var autonomousActionCount: Int = 0
+        private set
     private var blinkTimer = 2.5f
     private var isBlinking = false
     private var blinkPhase = 0f
@@ -137,6 +145,27 @@ class AIAvatarController {
     private val armRSpring = Spring1D(150f, 11f)
     private val forearmLSpring = Spring1D(160f, 12f)
     private val forearmRSpring = Spring1D(160f, 12f)
+
+    /** Hablar o escuchar congela los gestos autónomos; al volver a IDLE se reanudan. */
+    fun setVoicePhase(phase: AvatarVoicePhase) {
+        voicePhase = phase
+        if (phase != AvatarVoicePhase.IDLE) {
+            activeGesture = null
+            gestureTimer = 0f
+        }
+    }
+
+    /** El tutor acaba de enviar una emoción: se mantiene al menos 5 segundos. */
+    fun markTutorEmotion() {
+        emotionHoldRemaining = EMOTION_HOLD_SECONDS
+    }
+
+    val currentVoicePhase: AvatarVoicePhase get() = voicePhase
+    val emotionHoldSeconds: Float get() = emotionHoldRemaining
+
+    /** Solo se permiten micro-gestos en IDLE y con la retención expirada. */
+    fun canRunAutonomousAction(): Boolean =
+        voicePhase == AvatarVoicePhase.IDLE && emotionHoldRemaining <= 0f
 
     fun setEmotion(newEmotion: AvatarEmotion) {
         _emotion.value = newEmotion
@@ -227,21 +256,23 @@ class AIAvatarController {
         }
     }
 
-    /** Acciones autónomas aleatorias cada 3-6s: mirada, ladeo, gesto, doble parpadeo. */
+    /**
+     * Micro-gestos autónomos (parpadeo o respiración sutil) cada 3-6s, solo en
+     * IDLE y fuera de la ventana de retención de una emoción pedagógica.
+     * Nunca sobrescriben emoción, mirada ni postura durante SPEAKING/LISTENING.
+     */
     fun updateRandomAutonomousActions(dt: Float) {
+        if (!canRunAutonomousAction()) return
         nextRandomAction -= dt
         if (nextRandomAction > 0f) return
         nextRandomAction = Random.nextFloat() * 3f + 3f
-        when (Random.nextInt(5)) {
-            0 -> lookAt(Random.nextFloat() * 1.2f - 0.6f, Random.nextFloat() * 0.6f - 0.3f)
-            1 -> { targetHeadAngleZ += Random.nextFloat() * 8f - 4f }
-            2 -> triggerEnergeticGesture(EnergeticGesture.values()[Random.nextInt(EnergeticGesture.values().size)])
-            3 -> { // doble parpadeo
+        autonomousActionCount++
+        when (Random.nextInt(2)) {
+            0 -> { // parpadeo breve
                 isBlinking = true; blinkPhase = 0f; blinkTimer = 0.12f
             }
-            4 -> { // micro gesto brazo
-                if (Random.nextBoolean()) { targetLeftShoulder = -10f - Random.nextFloat() * 10f; targetLeftElbow = -12f }
-                else { targetRightShoulder = 10f + Random.nextFloat() * 10f; targetRightElbow = 12f }
+            1 -> { // micro-respiración adicional, sin mover brazos ni mirada
+                microBreathBias = Random.nextFloat() * 0.5f - 0.25f
             }
         }
     }
@@ -249,10 +280,14 @@ class AIAvatarController {
     fun update(deltaTime: Float) {
         val dt = deltaTime.coerceIn(0.001f, 0.05f)
         elapsedTime += dt
+        if (emotionHoldRemaining > 0f) {
+            emotionHoldRemaining = (emotionHoldRemaining - dt).coerceAtLeast(0f)
+        }
+        microBreathBias = lerp(microBreathBias, 0f, (dt * 0.6f).coerceIn(0f, 1f))
 
         val breathWave = sin(elapsedTime * 2.1f)
         val idleSway = cos(elapsedTime * 1.15f)
-        breathOffsetY = breathWave * 3.5f
+        breathOffsetY = breathWave * 3.5f + microBreathBias
 
         updateBlink(dt)
         updateRandomAutonomousActions(dt)
@@ -332,4 +367,9 @@ class AIAvatarController {
     }
 
     private fun lerp(start: Float, stop: Float, fraction: Float): Float = start + (stop - start) * fraction
+
+    companion object {
+        /** Retención mínima de una emoción recibida del tutor. */
+        const val EMOTION_HOLD_SECONDS = 5f
+    }
 }

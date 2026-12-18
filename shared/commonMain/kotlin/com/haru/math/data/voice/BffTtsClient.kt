@@ -5,6 +5,7 @@ import com.haru.math.data.sharedBffHttpClient
 import com.haru.math.domain.ports.IOResult
 import com.haru.math.domain.tutor.HaruEmotion
 import io.ktor.client.HttpClient
+import io.ktor.client.request.header
 import io.ktor.client.request.accept
 import io.ktor.client.request.get
 import io.ktor.client.request.post
@@ -37,6 +38,7 @@ internal data class TtsRequestDto(
 class BffTtsClient(
     baseUrl: String = DEFAULT_BFF_BASE_URL,
     private val client: HttpClient = sharedBffHttpClient,
+    private val sessionTokenProvider: () -> String? = { null },
 ) {
 
     private val ttsUrl: String = "${baseUrl.trimEnd('/')}/tts"
@@ -55,6 +57,9 @@ class BffTtsClient(
             val response = client.post(ttsUrl) {
                 contentType(ContentType.Application.Json)
                 accept(ContentType.Audio.MPEG)
+                sessionTokenProvider()?.takeIf { it.isNotBlank() }?.let { token ->
+                    header(SESSION_HEADER, token)
+                }
                 setBody(TtsRequestDto(texto = clean, emocion = emotion.tag))
             }
             if (!response.status.isSuccess()) {
@@ -85,3 +90,4 @@ class BffTtsClient(
 }
 
 private const val MAX_TEXT_LENGTH = 600
+private const val SESSION_HEADER = "X-Haru-Session"

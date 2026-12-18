@@ -25,6 +25,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /**
@@ -229,6 +230,7 @@ class BffClientTest {
         var capturedBody = ""
         val engine = MockEngine { request ->
             assertEquals("/tts", request.url.encodedPath)
+            assertEquals("sesion-qa", request.headers["X-Haru-Session"])
             capturedBody = request.body.toByteArray().decodeToString()
             respond(
                 content = audio,
@@ -237,8 +239,11 @@ class BffClientTest {
             )
         }
 
-        val result = BffTtsClient("http://bff.test", clientFor(engine))
-            .synthesize("Hola, soy Haru", HaruEmotion.EUFORIA)
+        val result = BffTtsClient(
+            "http://bff.test",
+            clientFor(engine),
+            sessionTokenProvider = { "sesion-qa" },
+        ).synthesize("Hola, soy Haru", HaruEmotion.EUFORIA)
 
         assertTrue(result is IOResult.Success)
         assertTrue(audio.contentEquals((result as IOResult.Success).data))
@@ -246,6 +251,22 @@ class BffClientTest {
         assertEquals(setOf("texto", "emocion"), payload.keys)
         assertEquals("Hola, soy Haru", payload["texto"]!!.jsonPrimitive.content)
         assertEquals(HaruEmotion.EUFORIA.tag, payload["emocion"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun tts_omits_session_header_without_active_session() = runTest {
+        val engine = MockEngine { request ->
+            assertNull(request.headers["X-Haru-Session"])
+            respond(
+                content = byteArrayOf(1, 2, 3),
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, ContentType.Audio.MPEG.toString()),
+            )
+        }
+
+        val result = BffTtsClient("http://bff.test", clientFor(engine)).synthesize("Hola")
+
+        assertTrue(result is IOResult.Success)
     }
 
     @Test

@@ -85,9 +85,20 @@ fun HaruAvatarWidget(
         syntheticAmplitude = amplitude,
     )
 
+    // La fase de voz decide si el avatar puede actuar por su cuenta.
+    LaunchedEffect(interactionState) {
+        aiController.setVoicePhase(
+            when (interactionState) {
+                HaruInteractionState.SPEAKING -> AvatarVoicePhase.SPEAKING
+                HaruInteractionState.LISTENING -> AvatarVoicePhase.LISTENING
+                HaruInteractionState.IDLE -> AvatarVoicePhase.IDLE
+            },
+        )
+    }
     // Solo rearmamos la pose cuando cambia la intención, no en cada frame.
     LaunchedEffect(aiTarget.emotion, aiTarget.gesture) {
         aiController.setEmotion(aiTarget.emotion)
+        aiController.markTutorEmotion()
         aiTarget.gesture?.let { aiController.triggerEnergeticGesture(it) }
     }
     // La mirada y la boca sí son continuas; el controlador las suaviza con resortes.
