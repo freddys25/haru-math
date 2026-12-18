@@ -125,6 +125,12 @@ fun LessonScreen(
             PedagogicalHighlightView(
                 action = lessonAction,
                 modifier = Modifier.fillMaxWidth(),
+                minValue = exercise?.visual?.valueA?.coerceAtLeast(0) ?: 0,
+                maxValue = exercise?.visual?.valueB?.coerceAtLeast(20) ?: 20,
+                itemCount = objectCount,
+                // Calcular tens/units desde el resultado esperado para scaffold descomposición
+                tensValue = exercise?.expectedResult?.toIntOrNull()?.let { it / 10 } ?: 0,
+                unitsValue = exercise?.expectedResult?.toIntOrNull()?.let { it % 10 } ?: 0,
             )
             if (state.result?.correct == true) {
                 Canvas(Modifier.fillMaxWidth().height(48.dp)) {

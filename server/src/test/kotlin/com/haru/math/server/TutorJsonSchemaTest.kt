@@ -3,6 +3,7 @@ package com.haru.math.server
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
@@ -14,6 +15,7 @@ import io.ktor.http.headersOf
 import io.ktor.server.testing.testApplication
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlin.test.Test
@@ -164,5 +166,240 @@ class TutorJsonSchemaTest {
         assertTrue(geminiBody.contains("\"responseMimeType\":\"application/json\""))
         assertFalse(geminiBody.contains("test-gemini-key"))
         assertFalse(res.bodyAsText().contains("test-gemini-key"))
+    }
+
+    // ============================================
+    // Pedagogical Scaffold Tests (Levels 0, 1, 2)
+    // ============================================
+
+    @Test
+    fun `pedagogical scaffold level 0 is conductismo refuerzo when no failed attempts`() = testApplication {
+        var systemPrompt = ""
+        val engine = MockEngine { request ->
+            val body = request.body.toByteArray().decodeToString()
+            systemPrompt = systemPromptFrom(body)
+            respond(
+                content = geminiEnvelope("""{"emocion_avatar":"animando","texto_voz":"Vamos a contar juntos.","accion_ui":"ninguna","nivel_pista":1}"""),
+                status = HttpStatusCode.OK,
+                headers = jsonHeaders,
+            )
+        }
+        val mockClient = createBffHttpClient(engine)
+        application {
+            configurePlugins()
+            configureRouting(httpClient = mockClient, secrets = FakeSecrets())
+        }
+        val res = client.post("/tutor") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"nivel": 1, "operacion": "COUNT", "intento": 1, "intentos_fallidos": 0}""")
+        }
+
+        assertEquals(HttpStatusCode.OK, res.status)
+        assertTrue(systemPrompt.contains("NIVEL 0 - CONDUCTISMO (refuerzo positivo directo)"))
+        assertTrue(systemPrompt.contains("Andamiaje pedagogico"))
+        assertFalse(systemPrompt.contains("NIVEL 1"))
+        assertFalse(systemPrompt.contains("NIVEL 2"))
+    }
+
+    @Test
+    fun `pedagogical scaffold level 1 is conductismo pista when one failed attempt`() = testApplication {
+        var systemPrompt = ""
+        val engine = MockEngine { request ->
+            val body = request.body.toByteArray().decodeToString()
+            systemPrompt = systemPromptFrom(body)
+            respond(
+                content = geminiEnvelope("""{"emocion_avatar":"animando","texto_voz":"Mira los grupos.","accion_ui":"resaltar_objetos","nivel_pista":1}"""),
+                status = HttpStatusCode.OK,
+                headers = jsonHeaders,
+            )
+        }
+        val mockClient = createBffHttpClient(engine)
+        application {
+            configurePlugins()
+            configureRouting(httpClient = mockClient, secrets = FakeSecrets())
+        }
+        val res = client.post("/tutor") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"nivel": 2, "operacion": "ADD", "intento": 1, "intentos_fallidos": 1}""")
+        }
+
+        assertEquals(HttpStatusCode.OK, res.status)
+        assertTrue(systemPrompt.contains("NIVEL 1 - CONDUCTISMO (refuerzo con pista explícita)"))
+        assertTrue(systemPrompt.contains("pista clara paso a paso"))
+        assertFalse(systemPrompt.contains("NIVEL 0"))
+        assertFalse(systemPrompt.contains("NIVEL 2"))
+    }
+
+    @Test
+    fun `pedagogical scaffold level 2 is cognitivismo when two failed attempts`() = testApplication {
+        var systemPrompt = ""
+        val engine = MockEngine { request ->
+            val body = request.body.toByteArray().decodeToString()
+            systemPrompt = systemPromptFrom(body)
+            respond(
+                content = geminiEnvelope("""{"emocion_avatar":"explicando","texto_voz":"Primero vemos..., luego contamos...","accion_ui":"descomponer_numero","nivel_pista":2}"""),
+                status = HttpStatusCode.OK,
+                headers = jsonHeaders,
+            )
+        }
+        val mockClient = createBffHttpClient(engine)
+        application {
+            configurePlugins()
+            configureRouting(httpClient = mockClient, secrets = FakeSecrets())
+        }
+        val res = client.post("/tutor") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"nivel": 3, "operacion": "SUB", "intento": 2, "intentos_fallidos": 2}""")
+        }
+
+        assertEquals(HttpStatusCode.OK, res.status)
+        assertTrue(systemPrompt.contains("NIVEL 2 - COGNITIVISMO (descomposicion y explicacion)"))
+        assertFalse(systemPrompt.contains("NIVEL 0"))
+        assertFalse(systemPrompt.contains("NIVEL 1"))
+        assertFalse(systemPrompt.contains("NIVEL 3"))
+    }
+
+    @Test
+    fun `pedagogical scaffold level 3 is constructivismo when three or more failed attempts`() = testApplication {
+        var systemPrompt = ""
+        val engine = MockEngine { request ->
+            val body = request.body.toByteArray().decodeToString()
+            systemPrompt = systemPromptFrom(body)
+            respond(
+                content = geminiEnvelope("""{"emocion_avatar":"animando","texto_voz":"¿Qué pasa si...?","accion_ui":"descomponer_numero","nivel_pista":3}"""),
+                status = HttpStatusCode.OK,
+                headers = jsonHeaders,
+            )
+        }
+        val mockClient = createBffHttpClient(engine)
+        application {
+            configurePlugins()
+            configureRouting(httpClient = mockClient, secrets = FakeSecrets())
+        }
+        val res = client.post("/tutor") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"nivel": 4, "operacion": "MUL", "intento": 3, "intentos_fallidos": 3}""")
+        }
+
+        assertEquals(HttpStatusCode.OK, res.status)
+        assertTrue(systemPrompt.contains("NIVEL 3 - CONSTRUCTIVISMO (auto-descubrimiento guiado)"))
+        assertFalse(systemPrompt.contains("NIVEL 0"))
+        assertFalse(systemPrompt.contains("NIVEL 1"))
+        assertFalse(systemPrompt.contains("NIVEL 2"))
+    }
+
+    private fun systemPromptFrom(geminiBody: String): String {
+        return Json.parseToJsonElement(geminiBody).jsonObject
+            .getValue("systemInstruction").jsonObject
+            .getValue("parts").jsonArray
+            .first().jsonObject
+            .getValue("text").jsonPrimitive.content
+    }
+
+    // ============================================
+    // Learning Notes Preservation Tests
+    // ============================================
+
+    @Test
+    fun `learning notes from tutor response are preserved with semicolon delimiters`() = testApplication {
+        val store = InMemoryUserProgressStore()
+        val auth = store.register("notes_user", "1234")
+        val existingNote = "Dificultad reciente: sumas en nivel 1; conviene dar pistas pequenas."
+        assertTrue(store.updateLearningNotes(auth.token, existingNote))
+
+        var systemPrompt = ""
+        val engine = MockEngine { request ->
+            val body = request.body.toByteArray().decodeToString()
+            systemPrompt = systemPromptFrom(body)
+            respond(
+                content = geminiEnvelope("""{"emocion_avatar":"animando","texto_voz":"Buen intento, vamos paso a paso.","accion_ui":"resaltar_objetos","nivel_pista":1}"""),
+                status = HttpStatusCode.OK,
+                headers = jsonHeaders,
+            )
+        }
+        val mockClient = createBffHttpClient(engine)
+        application {
+            configurePlugins()
+            configureRouting(httpClient = mockClient, secrets = FakeSecrets(), userProgressStore = store)
+        }
+        val res = client.post("/tutor") {
+            contentType(ContentType.Application.Json)
+            header("X-Haru-Session", auth.token)
+            setBody("""{"nivel": 2, "operacion": "ADD", "intento": 1, "intentos_fallidos": 1, "respuesta_aceptada": true,"enunciado":"2+3=?", "objetivo_pedagogico":"sumas","respuesta_del_nino":"5"}""")
+        }
+
+        assertEquals(HttpStatusCode.OK, res.status)
+        val updatedNotes = store.getLearningNotes(auth.token).orEmpty()
+        assertTrue(updatedNotes.contains("; "), "Learning notes should use semicolon delimiter")
+        assertTrue(updatedNotes.contains("Dificultad reciente"), "Original note should be preserved")
+        assertTrue(updatedNotes.contains("Logro reciente: sumas en nivel 2"), "New note should be added")
+        assertFalse(updatedNotes.contains(","), "Commas should be normalized to semicolons")
+    }
+
+    @Test
+    fun `learning notes are preserved when multiple interactions occur`() = testApplication {
+        val store = InMemoryUserProgressStore()
+        val auth = store.register("multi_notes", "5678")
+
+        // Simulate multiple tutor interactions by pre-seeding notes
+        val note1 = "Dificultad reciente: sumas en nivel 1; conviene dar pistas pequinas."
+        val note2 = "Dificultad reciente: restas en nivel 3; conviene practicar mas."
+        val note3 = "Logro reciente: conteo en nivel 1."
+        store.updateLearningNotes(auth.token, note1)
+        store.updateLearningNotes(auth.token, note2)
+        store.updateLearningNotes(auth.token, note3)
+
+        var capturedNotes: String? = null
+        val engine = MockEngine { request ->
+            val body = request.body.toByteArray().decodeToString()
+            respond(
+                content = geminiEnvelope("""{"emocion_avatar":"animando","texto_voz":"Vamos paso a paso.","accion_ui":"resaltar_objetos","nivel_pista":1}"""),
+                status = HttpStatusCode.OK,
+                headers = jsonHeaders,
+            )
+        }
+        val mockClient = createBffHttpClient(engine)
+        application {
+            configurePlugins()
+            configureRouting(httpClient = mockClient, secrets = FakeSecrets(), userProgressStore = store)
+        }
+        val res = client.post("/tutor") {
+            contentType(ContentType.Application.Json)
+            header("X-Haru-Session", auth.token)
+            setBody("""{"nivel": 5, "operacion": "MUL", "intento": 2, "intentos_fallidos": 2,"enunciado":"3x4=?", "objetivo_pedagogico":"multiplicaciones","respuesta_del_nino":"12"}""")
+        }
+
+        assertEquals(HttpStatusCode.OK, res.status)
+        val finalNotes = store.getLearningNotes(auth.token).orEmpty()
+        // Verify semicolon delimiters are preserved
+        assertTrue(finalNotes.contains("; "), "Notes should be semicolon-delimited")
+        // Verify notes are trimmed to last 4 entries
+        val parts = finalNotes.split("; ").filter { it.isNotBlank() }
+        assertTrue(parts.size <= 4, "Should keep at most 4 notes, got ${parts.size}")
+    }
+
+    @Test
+    fun `sanitizeLearningNotes normalizes commas to semicolons and removes line breaks`() = testApplication {
+        val rawNoteWithCommas = "Dificultad: suma, resta. Nueva: multiplicacion."
+        val result = sanitizeLearningNotes(rawNoteWithCommas)
+
+        assertTrue(result.contains("; "), "Commas should be normalized to semicolon-space")
+        assertFalse(result.contains("\n"), "Line breaks should be removed")
+        assertFalse(result.contains(","), "Original commas should be removed")
+        assertTrue(result.contains("Dificultad"), "Content should be preserved")
+        assertTrue(result.contains("multiplicacion"), "Content should be preserved")
+    }
+
+    @Test
+    fun `learnig notes are not leaked in tutor response body`() = testApplication {
+        val res = postTutor(
+            body = """{"nivel": 3, "operacion": "SUB", "intento": 1, "intentos_fallidos": 0}""",
+            geminiText = """{"emocion_avatar":"animando","texto_voz":"Casi lo tienes.","accion_ui":"resaltar_objetos","nivel_pista":2}""",
+        )
+
+        val body = res.bodyAsText()
+        assertFalse(body.contains("Dificultad reciente"), "Learning notes should not leak in response")
+        assertFalse(body.contains("Logro reciente"), "Learning notes should not leak in response")
+        assertFalse(body.contains("conjunto"), "Any learning notes content should not be in response")
     }
 }

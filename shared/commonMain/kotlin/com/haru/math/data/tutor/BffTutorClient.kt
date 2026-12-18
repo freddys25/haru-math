@@ -41,6 +41,9 @@ internal data class TutorRequestDto(
     val pregunta: String,
     val intentos_fallidos: Int,
     val respuesta_aceptada: Boolean,
+    val enunciado: String,
+    val objetivo_pedagogico: String,
+    val respuesta_del_nino: String,
 )
 
 /**
@@ -169,6 +172,10 @@ internal fun TutorContext.toBffRequest(): TutorRequestDto = TutorRequestDto(
     pregunta = pregunta_o_duda_del_nino.trim().take(MAX_QUESTION_LENGTH),
     intentos_fallidos = intentos_fallidos.coerceIn(0, MAX_FAILED_ATTEMPTS),
     respuesta_aceptada = respuesta_aceptada,
+    // Campos pedagogicos para el scaffold de aprendizaje
+    enunciado = enunciado.trim().take(MAX_ENUNCIADO_LENGTH),
+    objetivo_pedagogico = objetivo_pedagogico.trim().take(MAX_OBJETIVO_LENGTH),
+    respuesta_del_nino = respuesta_del_nino.trim().take(MAX_RESPUESTA_LENGTH),
 )
 
 /** Numero global de nivel (1..50) a partir de `unidad` y `nivel` ("1.3"). */
@@ -189,3 +196,6 @@ private const val MAX_FAILED_ATTEMPTS = 99
 private const val MAX_OPERATION_LENGTH = 80
 private const val MAX_DIAGNOSIS_LENGTH = 120
 private const val MAX_QUESTION_LENGTH = 500
+private const val MAX_ENUNCIADO_LENGTH = 300
+private const val MAX_OBJETIVO_LENGTH = 100
+private const val MAX_RESPUESTA_LENGTH = 50

@@ -52,6 +52,9 @@ data class TutorRequest(
     val pregunta: String? = null,
     val intentos_fallidos: Int? = null,
     val respuesta_aceptada: Boolean? = null,
+    val enunciado: String? = null,
+    val objetivo_pedagogico: String? = null,
+    val respuesta_del_nino: String? = null,
 )
 
 /**
@@ -80,6 +83,9 @@ internal data class TutorStatePayload(
     val pregunta: String,
     val intentos_fallidos: Int,
     val respuesta_aceptada: Boolean,
+    val enunciado: String,
+    val objetivo_pedagogico: String,
+    val respuesta_del_nino: String,
 )
 
 @Serializable
@@ -185,6 +191,9 @@ fun validateTutorRequest(request: TutorRequest): Boolean {
     if ((request.intentos_fallidos ?: 0) !in 0..99) return false
     if ((request.diagnostico?.length ?: 0) > 120) return false
     if ((request.pregunta?.length ?: 0) > 500) return false
+    if ((request.enunciado?.length ?: 0) > 300) return false
+    if ((request.objetivo_pedagogico?.length ?: 0) > 100) return false
+    if ((request.respuesta_del_nino?.length ?: 0) > 50) return false
     return true
 }
 
@@ -296,7 +305,7 @@ internal fun normalizeSocratic(
     )
 }
 
-/** Construye el prompt del tutor con personalidad paciente y memoria pedagogica opcional. */
+/** Construye el prompt del tutor con personalidad paciente, memoria pedagogica y scaffold de aprendizaje. */
 internal fun buildTutorSystemPrompt(state: TutorStatePayload, learningNotes: String): String {
     val memoria = if (learningNotes.isBlank()) {
         "Memoria pedagogica: sin datos. No inventes datos del alumno."
@@ -304,6 +313,27 @@ internal fun buildTutorSystemPrompt(state: TutorStatePayload, learningNotes: Str
         "Memoria pedagogica breve y no identificable: $learningNotes. " +
             "Usala solo para elegir pistas y animar; no repitas datos personales."
     }
+
+    // Determinar el nivel de scaffold pedagógico según intentos fallidos
+    val scaffoldText = when {
+        state.intentos_fallidos == 0 -> """
+            Andamiaje pedagogico: NIVEL 0 - CONDUCTISMO (refuerzo positivo directo).
+            Eres un guia alegre y paciente. Usa frases animadoras como 'Mira cómo funcionan las cosas' o 'Vamos a contar juntos'. Refuerza el esfuerzo, no el resultado.
+        """.trimIndent()
+        state.intentos_fallidos == 1 -> """
+            Andamiaje pedagogico: NIVEL 1 - CONDUCTISMO (refuerzo con pista explícita).
+            El niño aún no entiende. Da una pista clara paso a paso usando 'primero', 'después', 'entonces'. Usa lenguaje concreto: 'Mira los grupos', 'Cuenta una fila'.
+        """.trimIndent()
+        state.intentos_fallidos == 2 -> """
+            Andamiaje pedagogico: NIVEL 2 - COGNITIVISMO (descomposicion y explicacion).
+            El niño necesita entender el proceso. Descompone el problema: 'Primero vemos..., luego contamos..., finalmente sumamos...'. Pregunta retorica: '¿Cuántos grupos vemos?'.
+        """.trimIndent()
+        else -> """
+            Andamiaje pedagogico: NIVEL 3 - CONSTRUCTIVISMO (auto-descubrimiento guiado).
+            El niño necesita construir el concepto. Guia con preguntas: '¿Qué pasa si...?', '¿Cómo podríamos...?'. Usa analogías simples. Fomenta la autonomía.
+        """.trimIndent()
+    }
+
     return "Eres Haru, una tutora infantil alegre, calida, paciente y alentadora de matematicas " +
         "para ninos de primaria. " +
         "Tono siempre amable: prohibido reganar, juzgar o usar frases negativas. " +
@@ -317,6 +347,7 @@ internal fun buildTutorSystemPrompt(state: TutorStatePayload, learningNotes: Str
         "accion_ui (ninguna, resaltar_objetos, mostrar_recta_numerica, descomponer_numero o habilitar_siguiente) " +
         "y nivel_pista (0 a 3). " +
         memoria + " " +
+        scaffoldText + " " +
         "REGLA CERO SPOILERS: si respuesta_aceptada es false, NUNCA digas ni escribas la solucion. " +
         "Si es true, usa emocion_avatar celebrando y accion_ui habilitar_siguiente. " +
         "Nunca digas que esta mal: usa animos como Estuviste muy cerca o Buen intento."
@@ -479,6 +510,9 @@ fun Application.configureRouting(
                 val intentosFallidos = (body.intentos_fallidos ?: 0).coerceIn(0, 99)
                 val aceptada = body.respuesta_aceptada ?: false
                 val operacion = body.operacion?.trim().orEmpty()
+                val enunciadoSanitizado = sanitizePrompt(body.enunciado).take(300)
+                val objetivoSanitizado = sanitizePrompt(body.objetivo_pedagogico).take(100)
+                val respuestaNinoSanitizada = sanitizePrompt(body.respuesta_del_nino).take(50)
                 val state = TutorStatePayload(
                     nivel = body.nivel ?: 1,
                     operacion = operacion,
@@ -487,6 +521,9 @@ fun Application.configureRouting(
                     pregunta = preguntaSanitizada,
                     intentos_fallidos = intentosFallidos,
                     respuesta_aceptada = aceptada,
+                    enunciado = enunciadoSanitizado,
+                    objetivo_pedagogico = objetivoSanitizado,
+                    respuesta_del_nino = respuestaNinoSanitizada,
                 )
                 val systemPrompt = buildTutorSystemPrompt(state, learningNotes)
 
