@@ -16,28 +16,55 @@ import org.slf4j.event.Level
 import java.net.URI
 import kotlin.time.Duration.Companion.minutes
 
+private val VERCEL_PREVIEW_ORIGIN = Regex("^https://haru-math(?:-[a-z0-9-]+)?\\.vercel\\.app$")
+
+private fun normalizeOrigin(value: String): String = value.trim().trimEnd('/').lowercase()
+
+private fun configuredOrigins(): Set<String> {
+    val raw = System.getenv("CORS_ALLOWED_ORIGINS")
+        ?: "http://localhost:8080,http://localhost:3000"
+    return raw.split(',')
+        .map(::normalizeOrigin)
+        .filter { it.isNotEmpty() && it != "*" }
+        .toSet()
+}
+
+/**
+ * Lista blanca acotada: orígenes configurados explícitamente, previewsHTTPS del
+ * proyecto en Vercel y, solo sin lista restrictiva, localhost de desarrollo.
+ */
+private fun isAllowedOrigin(origin: String): Boolean {
+    val normalized = normalizeOrigin(origin)
+    if (normalized.isEmpty() || normalized == "*") return false
+    if (normalized in configuredOrigins()) return true
+    if (VERCEL_PREVIEW_ORIGIN.matches(normalized)) return true
+
+    val restricted = System.getenv("CORS_ALLOWED_ORIGINS")?.isNotBlank() == true
+    if (restricted) return false
+
+    val uri = runCatching { URI(normalized) }.getOrNull() ?: return false
+    val host = uri.host?.lowercase()
+    return uri.scheme?.lowercase() == "http" &&
+        (host == "localhost" || host == "127.0.0.1") &&
+        uri.port > 0
+}
+
 fun Application.configurePlugins() {
     install(ContentNegotiation) {
         json(Json { ignoreUnknownKeys = true; prettyPrint = false })
     }
     install(CORS) {
-        val rawOrigins = (System.getenv("CORS_ALLOWED_ORIGINS") ?: "http://localhost:8080,http://localhost:3000")
-            .split(",")
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && it != "*" }
-        rawOrigins.forEach { origin ->
-            runCatching { URI(origin) }.getOrNull()?.let { uri ->
-                val host = uri.host ?: return@let
-                val hostWithPort = if (uri.port > 0) "$host:${uri.port}" else host
-                val scheme = uri.scheme?.lowercase()?.takeIf { it == "http" || it == "https" } ?: "https"
-                allowHost(hostWithPort, schemes = listOf(scheme))
-            }
-        }
+        allowOrigins { origin -> isAllowedOrigin(origin) }
         allowMethod(HttpMethod.Options)
-        allowMethod(HttpMethod.Post)
         allowMethod(HttpMethod.Get)
+        allowMethod(HttpMethod.Post)
+        allowMethod(HttpMethod.Put)
+        allowMethod(HttpMethod.Delete)
         allowHeader(HttpHeaders.ContentType)
+        allowHeader(HttpHeaders.Authorization)
         allowHeader("X-Haru-Session")
+        allowHeader("x-haru-tts-cache")
+        exposeHeader("X-Haru-Tts-Cache")
     }
     install(CallLogging) {
         level = Level.INFO

@@ -1,16 +1,18 @@
 package com.haru.math.ui.components.board
 
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -18,11 +20,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.haru.math.presentation.BoardTheme
@@ -33,7 +37,10 @@ import com.haru.math.ui.graphics.HaruYellow
 import com.haru.math.ui.theme.HaruDimens
 import com.haru.math.ui.theme.HaruType
 
-/** Tablero reutilizable de conteo: los toques solo cambian estado local. */
+private val ObjectTileSize = 64.dp
+private val ObjectTileShape = RoundedCornerShape(16.dp)
+
+/** Tablero de conteo: cada objeto es un objetivo tactil grande e independiente. */
 @Composable
 fun ObjectsCountBoard(
     objectCount: Int,
@@ -42,13 +49,13 @@ fun ObjectsCountBoard(
     highlightIndices: Set<Int>,
     instruction: String,
     onObjectTapped: (Int) -> Unit,
-    onCountChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = theme.colors()
+    val safeCount = objectCount.coerceIn(0, 20)
     Card(
         modifier = modifier.fillMaxWidth(),
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(HaruDimens.CardRadius),
+        shape = RoundedCornerShape(HaruDimens.CardRadius),
         colors = CardDefaults.cardColors(containerColor = Color.White),
     ) {
         Column(
@@ -58,54 +65,86 @@ fun ObjectsCountBoard(
             Text(
                 text = instruction.ifBlank { "Toca cada objeto para contar" },
                 style = MaterialTheme.typography.bodyMedium,
+                fontSize = HaruType.Body,
                 textAlign = TextAlign.Center,
                 color = HaruInk,
             )
             Spacer(Modifier.height(HaruDimens.SpaceMd))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
+            Text(
+                text = "Objetos del reto: $safeCount",
+                style = MaterialTheme.typography.labelMedium,
+                color = HaruInk,
+            )
+            Spacer(Modifier.height(HaruDimens.SpaceSm))
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
             ) {
-                Button(
-                    onClick = { onCountChanged(-1) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = HaruDimens.TouchTarget, minHeight = HaruDimens.TouchTarget)
-                        .semantics { contentDescription = "Quitar un objeto" },
-                ) {
-                    Text(text = "-", fontSize = HaruType.Key)
+                (0 until safeCount).chunked(4).forEach { row ->
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        row.forEach { index ->
+                            CountableObjectTile(
+                                index = index,
+                                label = theme.objectLabel(),
+                                counted = index in countedIndices,
+                                highlighted = index in highlightIndices,
+                                colors = colors,
+                                onObjectTapped = onObjectTapped,
+                            )
+                        }
+                    }
                 }
-                Text(
-                    text = "$objectCount",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = HaruInk,
-                    modifier = Modifier.padding(horizontal = HaruDimens.SpaceLg),
-                )
-                Button(
-                    onClick = { onCountChanged(1) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = HaruDimens.TouchTarget, minHeight = HaruDimens.TouchTarget)
-                        .semantics { contentDescription = "Anadir un objeto" },
-                ) {
-                    Text(text = "+", fontSize = HaruType.Key)
-                }
-            }
-            Spacer(Modifier.height(HaruDimens.SpaceMd))
-            Canvas(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(180.dp)
-                    .semantics { contentDescription = "Pizarra de conteo con $objectCount objetos" },
-            ) {
-                drawCountObjects(objectCount, countedIndices, highlightIndices, colors)
             }
             Spacer(Modifier.height(HaruDimens.SpaceSm))
             Text(
-                text = "Contados: ${countedIndices.size} de $objectCount",
+                text = "Contados: ${countedIndices.size} de $safeCount",
                 style = MaterialTheme.typography.labelMedium,
                 color = HaruInk,
             )
         }
+    }
+}
+
+@Composable
+private fun CountableObjectTile(
+    index: Int,
+    label: String,
+    counted: Boolean,
+    highlighted: Boolean,
+    colors: BoardColors,
+    onObjectTapped: (Int) -> Unit,
+) {
+    val background = when {
+        counted -> colors.primary
+        highlighted -> colors.accent
+        else -> Color(0xFFF1F3F5)
+    }
+    val borderColor = when {
+        counted -> HaruInk
+        highlighted -> colors.primary
+        else -> Color(0xFFB8C0C8)
+    }
+    val contentColor = if (counted) Color.White else HaruInk
+    Box(
+        modifier = Modifier
+            .size(ObjectTileSize)
+            .clip(ObjectTileShape)
+            .background(background, ObjectTileShape)
+            .border(2.dp, borderColor, ObjectTileShape)
+            .clickable(role = Role.Button) { onObjectTapped(index) }
+            .semantics { contentDescription = "$label ${index + 1}" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = (index + 1).toString(),
+            color = contentColor,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 
@@ -118,30 +157,8 @@ private fun BoardTheme.colors(): BoardColors = when (this) {
     BoardTheme.MANGOS -> BoardColors(HaruYellow, HaruGreen)
 }
 
-private fun DrawScope.drawCountObjects(
-    count: Int,
-    counted: Set<Int>,
-    highlighted: Set<Int>,
-    colors: BoardColors,
-) {
-    val safeCount = count.coerceIn(0, 20)
-    if (safeCount == 0) return
-    val columns = if (safeCount <= 5) 5 else 10
-    val cell = size.width / columns
-    val radius = minOf(cell, size.height / ((safeCount + columns - 1) / columns).coerceAtLeast(1)) * 0.32f
-    for (index in 0 until safeCount) {
-        val row = index / columns
-        val column = index % columns
-        val center = Offset(
-            x = cell * (column + 0.5f),
-            y = radius * 1.5f + row * radius * 2.6f,
-        )
-        val base = when {
-            index in counted -> colors.primary
-            index in highlighted -> colors.accent
-            else -> Color(0xFFE5E5E5)
-        }
-        drawCircle(color = base, radius = radius, center = center)
-        drawCircle(color = Color.White, radius = radius * 0.28f, center = center.copy(y = center.y - radius * 0.35f))
-    }
+private fun BoardTheme.objectLabel(): String = when (this) {
+    BoardTheme.APPLES -> "Manzana"
+    BoardTheme.STARS -> "Estrella"
+    BoardTheme.MANGOS -> "Mango"
 }

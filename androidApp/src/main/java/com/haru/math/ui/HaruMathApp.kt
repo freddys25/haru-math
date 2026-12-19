@@ -146,7 +146,9 @@ private fun resumeClassVoiceAfterPermission(
             presenter.setVoicePhase(ClassVoicePhase.IDLE)
             container.showVoiceNotice(heard.note.ifBlank { SpeechErrorMessages.NO_MATCH_TEXT })
         } else {
-            speakClassReply(presenter.registerVoiceTranscript(heardText), container)
+            val reply = presenter.registerVoiceTranscript(heardText)
+            presenter.saveProgressIfMastered()
+            speakClassReply(reply, container)
         }
     }
 }
@@ -172,7 +174,9 @@ private fun startClassVoice(
                 presenter.setVoicePhase(ClassVoicePhase.IDLE)
                 container.showVoiceNotice(heard.note.ifBlank { SpeechErrorMessages.NO_MATCH_TEXT })
             } else {
-                speakClassReply(presenter.registerVoiceTranscript(heardText), container)
+                val reply = presenter.registerVoiceTranscript(heardText)
+                presenter.saveProgressIfMastered()
+                speakClassReply(reply, container)
             }
         }
         return
@@ -565,19 +569,26 @@ fun HaruMathApp(container: AppContainer) {
                 ConversationalClassScreen(
                     presenter = container.conversationalClass,
                     onBack = { screen = Screen.Map },
-                    onSubmit = { text ->
+                    onCheckBoard = { draft ->
                         appScope.launch {
-                            val reply = container.conversationalClass.submitStudentTurn(text)
+                            val reply = container.conversationalClass.submitBoardCheck(draft)
                             container.conversationalClass.saveProgressIfMastered()
                             speakClassReply(reply, container)
                         }
                     },
                     onVoiceRequested = startVoice,
                     onRepeatRequested = {
+                        speakClassReply(container.conversationalClass.repeatHaru(), container)
+                    },
+                    onNextLevel = {
                         appScope.launch {
-                            val reply = container.conversationalClass.repeatHaru()
-                            container.conversationalClass.saveProgressIfMastered()
-                            speakClassReply(reply, container)
+                            val next = container.conversationalClass.nextLevelId()
+                            if (next == null) {
+                                screen = Screen.Map
+                            } else {
+                                container.conversationalClass.saveProgressIfMastered()
+                                screen = routeLevel(next)
+                            }
                         }
                     },
                     haruAvatarSlot = { avatarModifier ->

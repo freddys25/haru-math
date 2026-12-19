@@ -20,10 +20,10 @@ class LevelMissionTest {
     @Test
     fun `N1 covers counting levels and N2 covers balance levels`() {
         assertEquals(LevelMission.N1, LevelMission.forLevel(1))
-        assertEquals(LevelMission.N1, LevelMission.forLevel(8))
+        assertEquals(LevelMission.N1.copy(steps = LevelMission.n1Steps(8)), LevelMission.forLevel(8))
         assertEquals(LevelMission.NONE, LevelMission.forLevel(9))
         assertEquals(LevelMission.N2, LevelMission.forLevel(11))
-        assertEquals(LevelMission.N2, LevelMission.forLevel(18))
+        assertEquals(LevelMission.N2.copy(steps = LevelMission.n2Steps(8)), LevelMission.forLevel(18))
         assertEquals(LevelMission.NONE, LevelMission.forLevel(19))
         assertEquals(LevelMission.NONE, LevelMission.forLevel(50))
     }

@@ -259,7 +259,7 @@ internal fun TutorContext.toBffRequest(): TutorRequestDto {
         conversation_history = sanitizedHistory,
         mission_id = mission_id?.trim()?.uppercase()?.take(10),
         lesson_stage = lesson_stage?.name,
-        board_event = board_event?.name,
+        board_event = board_event?.trim()?.take(30)?.takeIf { it.isNotBlank() },
     )
 }
 

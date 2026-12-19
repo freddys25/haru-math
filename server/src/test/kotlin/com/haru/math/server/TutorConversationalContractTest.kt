@@ -160,6 +160,41 @@ class TutorConversationalContractTest {
     }
 
     @Test
+    fun `mastered is preserved when the answer was accepted and stage is mastered`() = testApplication {
+        val acceptedBody = conversationalBody.replace(
+            "\"lesson_stage\": \"EXPLORING\",",
+            "\"lesson_stage\": \"MASTERED\",\n          \"respuesta_aceptada\": true,",
+        )
+        val res = postTutor(
+            body = acceptedBody,
+            geminiText = """{"emocion_avatar":"celebrando","texto_voz":"Lo lograste.","accion_ui":"habilitar_siguiente","nivel_pista":0,"etapa_clase":"MASTERED","comando_pizarra":{"board_type":"NONE"}}""",
+        )
+
+        assertEquals(HttpStatusCode.OK, res.status)
+        val element = Json.parseToJsonElement(res.bodyAsText()).jsonObject
+        assertEquals("MASTERED", element.getValue("etapa_clase").jsonPrimitive.content)
+        assertEquals("celebrando", element.getValue("emocion_avatar").jsonPrimitive.content)
+        assertEquals("habilitar_siguiente", element.getValue("accion_ui").jsonPrimitive.content)
+    }
+
+    @Test
+    fun `fallback preserves mastered when game validated the final step`() = testApplication {
+        val acceptedBody = conversationalBody.replace(
+            "\"lesson_stage\": \"EXPLORING\",",
+            "\"lesson_stage\": \"MASTERED\",\n          \"respuesta_aceptada\": true,",
+        )
+        val res = postTutor(
+            body = acceptedBody,
+            geminiText = "Muy bien, terminaste todos los retos.",
+        )
+
+        assertEquals(HttpStatusCode.OK, res.status)
+        val element = Json.parseToJsonElement(res.bodyAsText()).jsonObject
+        assertEquals("MASTERED", element.getValue("etapa_clase").jsonPrimitive.content)
+        assertEquals("celebrando", element.getValue("emocion_avatar").jsonPrimitive.content)
+    }
+
+    @Test
     fun `board command counts and indices are clamped`() = testApplication {
         val res = postTutor(
             body = conversationalBody,

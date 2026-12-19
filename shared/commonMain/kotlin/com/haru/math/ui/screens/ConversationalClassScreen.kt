@@ -1,6 +1,8 @@
 package com.haru.math.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,12 +15,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,13 +34,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.haru.math.domain.curriculum.MissionBoardType
+import com.haru.math.domain.tutor.LessonStage
 import com.haru.math.presentation.ClassVoicePhase
 import com.haru.math.presentation.ConversationalClassPresenter
 import com.haru.math.ui.components.board.BalanceScaleBoard
 import com.haru.math.ui.components.board.ObjectsCountBoard
+import com.haru.math.ui.graphics.HaruBlue
+import com.haru.math.ui.graphics.HaruGreen
 import com.haru.math.ui.theme.HaruDimens
 import com.haru.math.ui.theme.HaruType
 
@@ -51,14 +56,16 @@ import com.haru.math.ui.theme.HaruType
 fun ConversationalClassScreen(
     presenter: ConversationalClassPresenter,
     onBack: () -> Unit,
-    onSubmit: (String) -> Unit,
+    onCheckBoard: (String) -> Unit,
     onVoiceRequested: () -> Unit,
     onRepeatRequested: () -> Unit,
+    onNextLevel: () -> Unit,
     haruAvatarSlot: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val state by presenter.state.collectAsState()
     var draft by remember { mutableStateOf("") }
+    val completed = state.isCompleted || state.stage == LessonStage.MASTERED
 
     Column(
         modifier = modifier
@@ -85,12 +92,43 @@ fun ConversationalClassScreen(
                 )
                 Spacer(Modifier.height(HaruDimens.SpaceXs))
                 Text(
+                    text = "Reto ${state.currentStepIndex + 1} de ${state.totalSteps}",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(Modifier.height(HaruDimens.SpaceXs))
+                StepDots(current = state.currentStepIndex, total = state.totalSteps)
+                Text(
                     text = voiceLabel(state.voicePhase),
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
             haruAvatarSlot(Modifier.size(width = 132.dp, height = 156.dp))
+        }
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D6)),
+        ) {
+            Column(modifier = Modifier.padding(HaruDimens.SpaceMd)) {
+                Text(
+                    text = state.currentInstruction.ifBlank { state.instructionShort },
+                    style = MaterialTheme.typography.titleMedium,
+                    fontSize = HaruType.Subtitle,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                val feedback = state.lastStepFeedback?.takeIf { it.isNotBlank() }
+                if (feedback != null) {
+                    Text(
+                        text = feedback,
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center,
+                    )
+                }
+            }
         }
 
         Column(
@@ -103,15 +141,14 @@ fun ConversationalClassScreen(
                     countedIndices = state.countedIndices,
                     theme = state.boardTheme,
                     highlightIndices = state.highlightIndices,
-                    instruction = state.instructionShort,
+                    instruction = state.currentInstruction,
                     onObjectTapped = presenter::onObjectTapped,
-                    onCountChanged = presenter::onCountChanged,
                 )
 
                 MissionBoardType.BALANCE_SCALE -> BalanceScaleBoard(
                     leftCount = state.leftCount,
                     rightCount = state.rightCount,
-                    instruction = state.instructionShort,
+                    instruction = state.currentInstruction,
                     onBalanceStep = presenter::onBalanceStep,
                 )
 
@@ -149,78 +186,157 @@ fun ConversationalClassScreen(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
         ) {
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                label = { Text("Responde a Haru") },
-                modifier = Modifier.fillMaxWidth(),
-                maxLines = 2,
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Button(
-                    onClick = onVoiceRequested,
-                    modifier = Modifier.defaultMinSize(
-                        minWidth = HaruDimens.TouchTarget,
-                        minHeight = HaruDimens.TouchTarget,
-                    ).weight(1f),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+            if (completed) {
+                CompletionCard(
+                    message = state.lastHaruMessage.ifBlank { state.haruSubtitle },
+                    canContinue = state.nextLevelId != null,
+                    onNextLevel = onNextLevel,
+                    onBackToMap = onBack,
+                )
+            } else {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    label = { Text("Responde a Haru (opcional)") },
+                    modifier = Modifier.fillMaxWidth(),
+                    maxLines = 2,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(text = "Hablar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                }
-                Button(
-                    onClick = {
-                        if (draft.isNotBlank()) {
-                            onSubmit(draft)
+                    Button(
+                        onClick = {
+                            onCheckBoard(draft)
                             draft = ""
-                        }
-                    },
-                    modifier = Modifier.defaultMinSize(
-                        minWidth = HaruDimens.TouchTarget,
-                        minHeight = HaruDimens.TouchTarget,
-                    ).weight(1f),
-                    enabled = draft.isNotBlank(),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = HaruDimens.TouchTarget,
+                                minHeight = HaruDimens.TouchTarget,
+                            )
+                            .weight(1f),
+                        enabled = !state.isLoading && !state.isSavingProgress,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Text(text = "¡Listo!", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onVoiceRequested,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = HaruDimens.TouchTarget,
+                                minHeight = HaruDimens.TouchTarget,
+                            )
+                            .weight(1f),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Text(text = "Hablar", maxLines = 1)
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(text = "Enviar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    OutlinedButton(
+                        onClick = onRepeatRequested,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = HaruDimens.TouchTarget,
+                                minHeight = HaruDimens.TouchTarget,
+                            )
+                            .weight(1f),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Text(text = "Repetir", maxLines = 1)
+                    }
+                    OutlinedButton(
+                        onClick = onBack,
+                        modifier = Modifier
+                            .defaultMinSize(
+                                minWidth = HaruDimens.TouchTarget,
+                                minHeight = HaruDimens.TouchTarget,
+                            )
+                            .weight(1f),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                    ) {
+                        Text(text = "Salir", maxLines = 1)
+                    }
                 }
             }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Button(
-                    onClick = onRepeatRequested,
-                    modifier = Modifier.defaultMinSize(
-                        minWidth = HaruDimens.TouchTarget,
-                        minHeight = HaruDimens.TouchTarget,
-                    ).weight(1f),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                ) {
-                    Text(text = "Repetir", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                }
-                Button(
-                    onClick = onBack,
-                    modifier = Modifier.defaultMinSize(
-                        minWidth = HaruDimens.TouchTarget,
-                        minHeight = HaruDimens.TouchTarget,
-                    ).weight(1f),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                ) {
-                    Text(text = "Salir", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
-                }
-            }
-            if (state.isSavingProgress) {
+            if (state.isSavingProgress && !completed) {
                 Text(
                     text = "Guardando progreso...",
                     style = MaterialTheme.typography.labelSmall,
                     modifier = Modifier.fillMaxWidth(),
                     textAlign = TextAlign.Center,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun StepDots(current: Int, total: Int) {
+    if (total <= 0) return
+    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        repeat(total) { index ->
+            val color = when {
+                index < current -> HaruGreen
+                index == current -> HaruBlue
+                else -> Color(0xFFE5E5E5)
+            }
+            Box(
+                modifier = Modifier
+                    .size(10.dp)
+                    .background(color, CircleShape),
+            )
+        }
+    }
+}
+
+@Composable
+private fun CompletionCard(
+    message: String,
+    canContinue: Boolean,
+    onNextLevel: () -> Unit,
+    onBackToMap: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFE8F7D6)),
+    ) {
+        Column(
+            modifier = Modifier.padding(HaruDimens.SpaceMd),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
+        ) {
+            Text(
+                text = "¡Nivel completado!",
+                style = MaterialTheme.typography.titleLarge,
+                fontSize = HaruType.Title,
+                textAlign = TextAlign.Center,
+            )
+            Text(
+                text = message,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Center,
+            )
+            if (canContinue) {
+                Button(
+                    onClick = onNextLevel,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(text = "Siguiente nivel", maxLines = 1)
+                }
+            }
+            Button(
+                onClick = onBackToMap,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(text = "Volver al mapa", maxLines = 1)
             }
         }
     }

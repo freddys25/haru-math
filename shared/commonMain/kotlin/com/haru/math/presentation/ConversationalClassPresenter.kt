@@ -2,13 +2,14 @@ package com.haru.math.presentation
 
 import com.haru.math.domain.curriculum.LevelMission
 import com.haru.math.domain.curriculum.MissionBoardType
+import com.haru.math.domain.curriculum.MissionStep
+import com.haru.math.domain.curriculum.MissionSuccessCondition
+import com.haru.math.domain.math.NumberWords
 import com.haru.math.domain.progress.ProgressRepository
-import com.haru.math.domain.tutor.BoardEvent
 import com.haru.math.domain.tutor.ConversationTurn
 import com.haru.math.domain.tutor.HaruEmotion
 import com.haru.math.domain.tutor.LessonStage
 import com.haru.math.domain.tutor.TutorAvatarEmotion
-import com.haru.math.domain.tutor.TutorBoardCommand
 import com.haru.math.domain.tutor.TutorClient
 import com.haru.math.domain.tutor.TutorContext
 import com.haru.math.domain.tutor.TutorReply
@@ -23,10 +24,9 @@ import kotlinx.coroutines.flow.update
 /**
  * Presentador portable de la clase conversacional de N1 y N2.
  *
- * El tablero se mueve solo con estado local. El tutor remoto se invoca
- * exclusivamente en los turnos pedagogicos (enseno inicial, voz del nino o
- * respuestas/confirmaciones), nunca en cada toque rapido de objeto ni en cada
- * pulsacion de + o -.
+ * El avance entre retos lo decide siempre la evaluacion local del tablero o de
+ * la respuesta numerica del nino. El tutor remoto solo aporta una frase de
+ * celebracion o una pista breve; nunca puede marcar MASTERED por palabras clave.
  */
 class ConversationalClassPresenter(
     private val tutor: TutorClient,
@@ -42,23 +42,31 @@ class ConversationalClassPresenter(
         val localLevel = parts.getOrNull(1)?.toIntOrNull() ?: 1
         val level = (unit - 1) * 10 + localLevel
         val mission = LevelMission.forLevel(level)
+        val firstStep = mission.steps.firstOrNull()
         val counting = mission.boardType == MissionBoardType.OBJECTS_COUNT
+        val instruction = firstStep?.instruction ?: if (counting) {
+            "Toca cada objeto y pulsa ¡Listo!"
+        } else {
+            "Iguala la balanza y pulsa ¡Listo!"
+        }
         _state.value = ConversationalClassUiState(
             mission = mission,
             levelId = levelId,
-            boardTheme = if (counting) BoardTheme.APPLES else BoardTheme.STARS,
-            objectCount = if (counting) 5 else 0,
+            boardTheme = firstStep?.theme ?: BoardTheme.APPLES,
+            objectCount = if (counting) firstStep?.targetCount ?: 3 else 0,
+            leftCount = if (counting) 0 else firstStep?.initialLeftCount ?: 0,
+            rightCount = if (counting) 0 else firstStep?.initialRightCount ?: 0,
             sessionToken = sessionToken,
-            haruSubtitle = if (counting) {
-                "Cuenta los objetos y dime cuantos hay."
-            } else {
-                "Usa la balanza para comparar los dos lados."
-            },
-            instructionShort = if (counting) {
-                "Toca cada objeto para contar"
-            } else {
-                "Anade objetos a cada platillo"
-            },
+            haruSubtitle = instruction,
+            lastHaruMessage = instruction,
+            instructionShort = instruction,
+            currentInstruction = instruction,
+            currentStep = firstStep,
+            currentStepIndex = 0,
+            totalSteps = mission.steps.size,
+            boardCommand = mission.boardType.name,
+            isLoading = false,
+            nextLevelId = computeNextLevelId(levelId),
         )
     }
 
@@ -74,19 +82,21 @@ class ConversationalClassPresenter(
     fun onObjectTapped(index: Int) {
         val state = _state.value
         if (state.mission?.boardType != MissionBoardType.OBJECTS_COUNT) return
-        if (index !in 0 until state.objectCount) return
+        val target = state.currentStep?.targetCount ?: state.objectCount
+        if (index !in 0 until target) return
+        if (index in state.countedIndices) return
         val counted = state.countedIndices + index
-        val allCounted = counted.size >= state.objectCount
+        val allCounted = counted.size >= target
         val event = if (allCounted) {
-            "all_counted:${state.objectCount}"
+            "all_counted:$target"
         } else {
-            "tapped_count:${counted.size}"
+            "counted:${counted.size}_of_$target"
         }
         _state.update {
             it.copy(
                 countedIndices = counted,
                 lastBoardEvent = event,
-                boardCommand = "OBJECTS_COUNT",
+                boardCommand = MissionBoardType.OBJECTS_COUNT.name,
                 stage = if (allCounted) LessonStage.PRACTICING else LessonStage.EXPLORING,
             )
         }
@@ -95,12 +105,15 @@ class ConversationalClassPresenter(
     fun onCountChanged(delta: Int) {
         val state = _state.value
         if (state.mission?.boardType != MissionBoardType.OBJECTS_COUNT) return
-        val next = (state.objectCount + delta).coerceIn(0, 20)
+        val target = state.currentStep?.targetCount ?: state.objectCount
+        val next = (target + delta).coerceIn(0, 20)
         _state.update {
             it.copy(
                 objectCount = next,
                 countedIndices = emptySet(),
-                boardCommand = "OBJECTS_COUNT",
+                boardCommand = MissionBoardType.OBJECTS_COUNT.name,
+                lastBoardEvent = "counted:0_of_$next",
+                stage = LessonStage.EXPLORING,
             )
         }
     }
@@ -110,6 +123,7 @@ class ConversationalClassPresenter(
         if (state.mission?.boardType != MissionBoardType.BALANCE_SCALE) return
         val safeLeft = left.coerceIn(0, 20)
         val safeRight = right.coerceIn(0, 20)
+        val target = state.currentStep?.targetCount ?: safeLeft
         val balanceState = when {
             safeLeft == safeRight -> "equal"
             safeLeft > safeRight -> "left_heavy"
@@ -119,10 +133,8 @@ class ConversationalClassPresenter(
             it.copy(
                 leftCount = safeLeft,
                 rightCount = safeRight,
-                lastBoardEvent = "balance_left:$safeLeft" +
-                    "_right:$safeRight" +
-                    "_state:$balanceState",
-                boardCommand = "BALANCE_SCALE",
+                lastBoardEvent = "balance_l${safeLeft}_r${safeRight}_goal$target",
+                boardCommand = MissionBoardType.BALANCE_SCALE.name,
                 stage = LessonStage.EXPLORING,
             )
         }
@@ -136,88 +148,55 @@ class ConversationalClassPresenter(
     }
 
     /**
-     * Envía un turno del niño al tutor con el evento de tablero acumulado.
-     * Ninguna de las funciones locales anteriores llama a la red.
+     * Boton ¡Listo!: evalua el tablero actual. El borrador de texto es opcional;
+     * si existe se usa como respuesta del nino, si no se envia "Listo".
      */
+    suspend fun submitBoardCheck(draft: String? = null): TutorReply? {
+        val text = draft?.trim()?.takeIf { it.isNotBlank() } ?: "Listo"
+        return submitWithEvaluation(text)
+    }
+
+    /** Turno de texto del nino. Tambien evalua el tablero y la respuesta numerica. */
     suspend fun submitStudentTurn(text: String): TutorReply? {
         val trimmed = text.trim()
         if (trimmed.isBlank()) return null
-        val state = _state.value
-        val mission = state.mission ?: return null
-        val unit = state.levelId.substringBefore('.').toIntOrNull() ?: 1
-        val event = parseBoardEvent(state.lastBoardEvent)
-        val requestTurns = (state.history + ConversationTurn.student(trimmed)).takeLast(MAX_HISTORY)
-        val context = TutorContext(
-            unidad = unit,
-            titulo_unidad = "Nivel ${state.levelId}",
-            nivel = state.levelId,
-            titulo_nivel = "Clase conversacional",
-            operacion = mission.description,
-            enunciado = mission.description,
-            resultado_correcto_interno = "",
-            respuesta_del_nino = trimmed.take(MAX_TEXT),
-            diagnostico_error = "",
-            pista_local = state.instructionShort,
-            pregunta_o_duda_del_nino = trimmed.take(MAX_TEXT),
-            respuesta_aceptada = false,
-            andamiaje = "guiado",
-            objetivo_pedagogico = mission.description,
-            intentos_fallidos = state.failedAttempts,
-            conversation_history = requestTurns,
-            mission_id = mission.id,
-            lesson_stage = state.stage,
-            board_event = event,
-        )
-        _state.update { it.copy(voicePhase = ClassVoicePhase.THINKING) }
-        val reply = try {
-            tutor.ask(context)
-        } catch (_: Exception) {
-            val boardCmd = TutorBoardCommand(
-                boardType = state.mission?.boardType ?: MissionBoardType.OBJECTS_COUNT,
-                leftCount = state.leftCount,
-                rightCount = state.rightCount,
-                targetCount = state.objectCount,
-                highlightIndices = state.highlightIndices.toList(),
-                instructionShort = state.instructionShort,
-            )
-            TutorReply(
-                emotion = HaruEmotion.EMPATIA_SUAVE,
-                text = TutorReplyGuard.safeHint(context),
-                socratic = TutorResponseSocratic(
-                    emocionAvatar = TutorAvatarEmotion.ANIMANDO,
-                    textoVoz = TutorReplyGuard.safeHint(context),
-                    accionUi = TutorUiAction.NINGUNA,
-                    nivelPista = 1,
-                    etapaClase = state.stage,
-                    comandoPizarra = boardCmd,
-                ),
-            )
-        }
-        applyReply(reply, trimmed)
-        return reply
+        return submitWithEvaluation(trimmed)
     }
 
     suspend fun registerVoiceTranscript(text: String): TutorReply? = submitStudentTurn(text)
 
-    /** Turno inicial de ensenanza: siembra la conversacion y aplica la respuesta de Haru. */
-    suspend fun sendTeachingTurn(prompt: String): TutorReply? {
-        if (_state.value.history.isNotEmpty()) return null
-        return submitStudentTurn(prompt)
+    /**
+     * Repeticion local: devuelve el ultimo mensaje de Haru sin red y sin mutar
+     * el tablero ni el historial.
+     */
+    fun repeatHaru(): TutorReply? {
+        val state = _state.value
+        val text = state.lastHaruMessage.ifBlank { state.haruSubtitle }
+        if (text.isBlank()) return null
+        return TutorReply(
+            emotion = HaruEmotion.fromTag(state.avatarEmotion),
+            text = text,
+        )
     }
 
-    /** Repeticion: se reenvia el ultimo texto de Haru para que vuelva a hablar. */
-    suspend fun repeatHaru(): TutorReply? {
-        val lastHaru = _state.value.history.lastOrNull { it.role == "HARU" }?.text
-            ?: _state.value.haruSubtitle
-        if (lastHaru.isBlank()) return null
-        return submitStudentTurn("Repite, por favor")
+    /** Turno inicial de ensenanza: siembra la conversacion sin contar como fallo. */
+    suspend fun sendTeachingTurn(prompt: String): TutorReply? {
+        if (_state.value.history.isNotEmpty()) return null
+        val state = _state.value
+        return sendTurn(
+            studentText = prompt,
+            accepted = false,
+            eventText = null,
+            objective = state.currentInstruction,
+            lessonStage = state.stage,
+            feedback = null,
+        )
     }
 
     suspend fun saveProgressIfMastered(): Boolean {
         val state = _state.value
         if (state.mission == null || state.progressSaved || state.isSavingProgress) return false
-        val socraticStage = state.history.lastHaruStage()
-        val mastered = state.stage == LessonStage.MASTERED || socraticStage == LessonStage.MASTERED
+        val mastered = state.isCompleted || state.stage == LessonStage.MASTERED
         if (!mastered) return false
         _state.update { it.copy(isSavingProgress = true) }
         progress.markComplete(state.levelId)
@@ -228,6 +207,8 @@ class ConversationalClassPresenter(
         _state.update { it.copy(isSavingProgress = false, progressSaved = true) }
         return true
     }
+
+    fun nextLevelId(): String? = _state.value.nextLevelId
 
     fun currentContext(): TutorContext {
         val state = _state.value
@@ -242,88 +223,279 @@ class ConversationalClassPresenter(
             enunciado = mission.description,
             respuesta_del_nino = "",
             diagnostico_error = "",
-            pista_local = state.instructionShort,
+            pista_local = state.currentInstruction,
             pregunta_o_duda_del_nino = "",
             respuesta_aceptada = false,
             andamiaje = "guiado",
-            objetivo_pedagogico = mission.description,
+            objetivo_pedagogico = state.currentInstruction,
             intentos_fallidos = state.failedAttempts,
             conversation_history = state.history.takeLast(MAX_HISTORY),
             mission_id = mission.id.takeIf { it != "NONE" },
             lesson_stage = state.stage,
-            board_event = parseBoardEvent(state.lastBoardEvent),
+            board_event = state.lastBoardEvent.take(MAX_EVENT_TEXT).takeIf { it.isNotBlank() },
         )
     }
 
+    private suspend fun submitWithEvaluation(text: String): TutorReply? {
+        val state = _state.value
+        val step = state.currentStep ?: return null
+        val evaluation = evaluateCurrentStep(state, step, text)
+        val accepted = evaluation.accepted
+        val isLastStep = state.currentStepIndex >= state.totalSteps - 1
+        val nextStep = if (accepted && !isLastStep) {
+            state.mission?.steps?.getOrNull(state.currentStepIndex + 1)
+        } else {
+            null
+        }
+        val objective = when {
+            accepted && isLastStep -> step.instruction
+            accepted -> nextStep?.instruction ?: step.instruction
+            else -> step.instruction
+        }
+        val lessonStage = when {
+            accepted && isLastStep -> LessonStage.MASTERED
+            accepted -> LessonStage.PRACTICING
+            else -> state.stage
+        }
+        val feedback = when {
+            accepted && isLastStep -> "¡Nivel dominado! Haru te felicita."
+            accepted -> "¡Muy bien! Vamos al Reto ${state.currentStepIndex + 2}"
+            else -> evaluation.feedback
+        }
+
+        // Avance determinista ANTES de la red: la UI nunca espera al tutor.
+        _state.update { current ->
+            applyDeterministicStep(current, accepted, isLastStep, nextStep, evaluation, feedback)
+        }
+
+        return sendTurn(
+            studentText = text.take(MAX_TEXT),
+            accepted = accepted,
+            eventText = evaluation.eventText,
+            objective = objective,
+            lessonStage = lessonStage,
+            feedback = feedback,
+        )
+    }
+
+    /**
+     * Unica fuente de verdad del avance. Se ejecuta antes de `tutor.ask`, de modo
+     * que `applyReply` no pueda revertir el paso con una respuesta tardia.
+     */
+    private fun applyDeterministicStep(
+        state: ConversationalClassUiState,
+        accepted: Boolean,
+        isLastStep: Boolean,
+        nextStep: MissionStep?,
+        evaluation: StepEvaluation,
+        feedback: String,
+    ): ConversationalClassUiState {
+        val counting = state.mission?.boardType == MissionBoardType.OBJECTS_COUNT
+        val advanced = accepted && nextStep != null
+        val counted = when {
+            advanced && counting -> emptySet()
+            accepted && evaluation.markAllCounted && counting -> (0 until state.objectCount).toSet()
+            else -> state.countedIndices
+        }
+        return state.copy(
+            currentStepIndex = if (advanced) state.currentStepIndex + 1 else state.currentStepIndex,
+            currentStep = nextStep ?: state.currentStep,
+            currentInstruction = nextStep?.instruction ?: state.currentInstruction,
+            instructionShort = nextStep?.instruction ?: state.instructionShort,
+            objectCount = if (advanced && counting) nextStep.targetCount else state.objectCount,
+            leftCount = if (advanced && !counting) nextStep.initialLeftCount else state.leftCount,
+            rightCount = if (advanced && !counting) nextStep.initialRightCount else state.rightCount,
+            boardTheme = nextStep?.theme ?: state.boardTheme,
+            countedIndices = counted,
+            highlightIndices = if (advanced) emptySet() else state.highlightIndices,
+            lastBoardEvent = if (advanced) "" else state.lastBoardEvent,
+            stage = when {
+                accepted && isLastStep -> LessonStage.MASTERED
+                accepted -> LessonStage.PRACTICING
+                else -> state.stage
+            },
+            isCompleted = if (accepted && isLastStep) true else state.isCompleted,
+            statusMessage = if (accepted && isLastStep) "Nivel dominado" else state.statusMessage,
+            lastStepFeedback = feedback,
+            failedAttempts = if (!accepted) state.failedAttempts + 1 else state.failedAttempts,
+            isLoading = true,
+            voicePhase = ClassVoicePhase.THINKING,
+        )
+    }
+
+    private suspend fun sendTurn(
+        studentText: String,
+        accepted: Boolean,
+        eventText: String?,
+        objective: String,
+        lessonStage: LessonStage,
+        feedback: String?,
+    ): TutorReply? {
+        val state = _state.value
+        val unit = state.levelId.substringBefore('.').toIntOrNull() ?: 1
+        val requestTurns = (state.history + ConversationTurn.student(studentText.take(MAX_TEXT)))
+            .takeLast(MAX_HISTORY)
+        val context = TutorContext(
+            unidad = unit,
+            titulo_unidad = "Nivel ${state.levelId}",
+            nivel = state.levelId,
+            titulo_nivel = "Clase conversacional",
+            operacion = state.mission?.description.orEmpty(),
+            enunciado = state.currentInstruction,
+            resultado_correcto_interno = "",
+            respuesta_del_nino = studentText.take(MAX_TEXT),
+            diagnostico_error = "",
+            pista_local = state.currentInstruction,
+            pregunta_o_duda_del_nino = studentText.take(MAX_TEXT),
+            respuesta_aceptada = accepted,
+            andamiaje = "guiado",
+            objetivo_pedagogico = objective.take(MAX_OBJECTIVE_TEXT),
+            intentos_fallidos = state.failedAttempts,
+            conversation_history = requestTurns,
+            mission_id = state.mission?.id?.takeIf { it != "NONE" },
+            lesson_stage = lessonStage,
+            board_event = eventText?.take(MAX_EVENT_TEXT),
+        )
+        _state.update {
+            it.copy(
+                isLoading = true,
+                voicePhase = ClassVoicePhase.THINKING,
+                lastStepFeedback = feedback ?: it.lastStepFeedback,
+            )
+        }
+        val reply = try {
+            tutor.ask(context)
+        } catch (_: Exception) {
+            localReply(context, lessonStage)
+        }
+        applyReply(reply = reply, studentText = studentText)
+        return reply
+    }
+
+    private fun localReply(context: TutorContext, stage: LessonStage): TutorReply {
+        val text = TutorReplyGuard.safeHint(context)
+        return TutorReply(
+            emotion = HaruEmotion.EMPATIA_SUAVE,
+            text = text,
+            socratic = TutorResponseSocratic(
+                emocionAvatar = TutorAvatarEmotion.ANIMANDO,
+                textoVoz = text,
+                accionUi = TutorUiAction.NINGUNA,
+                nivelPista = 1,
+                etapaClase = stage,
+            ),
+        )
+    }
+
+    /**
+     * El tutor solo aporta texto, emocion e historial. El paso, el tablero y el
+     * estado de completado ya fueron decididos por [applyDeterministicStep]
+     * antes de la llamada HTTP, por lo que aqui no se pueden revertir.
+     */
     private fun applyReply(reply: TutorReply, studentText: String) {
         val socratic = reply.socratic
-        val stage = socratic?.etapaClase ?: inferStage(studentText)
-        val board = socratic?.comandoPizarra
         _state.update { state ->
-            val withStudent = if (studentText.isBlank()) {
-                state.history
-            } else {
-                state.history + ConversationTurn.student(studentText.take(MAX_TEXT))
-            }
-            val history = (withStudent + ConversationTurn.haru(reply.text)).takeLast(MAX_HISTORY)
-            val newTheme = board?.theme?.let { BoardTheme.fromWire(it) }
-            val toleratedStage = tolerateBackwardStage(state.stage, stage)
-            val mastered = toleratedStage == LessonStage.MASTERED
+            val withStudent = ConversationTurn.student(studentText.take(MAX_TEXT))
+            val history = (state.history + withStudent + ConversationTurn.haru(reply.text))
+                .takeLast(MAX_HISTORY)
+            val highlight = socratic?.comandoPizarra?.highlightIndices
+                ?.filter { it >= 0 }
+                ?.toSet()
+                ?: state.highlightIndices
             state.copy(
                 history = history,
                 haruSubtitle = reply.text,
+                lastHaruMessage = reply.text,
                 avatarEmotion = socratic?.emocionAvatar?.wire ?: reply.emotion.tag,
-                stage = toleratedStage,
-                statusMessage = if (mastered) "Nivel dominado" else state.statusMessage,
-                boardTheme = newTheme ?: state.boardTheme,
-                objectCount = board?.targetCount?.coerceIn(0, 20) ?: state.objectCount,
-                leftCount = board?.leftCount?.coerceIn(0, 20) ?: state.leftCount,
-                rightCount = board?.rightCount?.coerceIn(0, 20) ?: state.rightCount,
-                highlightIndices = board?.highlightIndices?.filter { it in 0..19 }?.toSet()
-                    ?: state.highlightIndices,
-                instructionShort = board?.instructionShort ?: state.instructionShort,
-                boardCommand = board?.boardType?.name ?: state.boardCommand,
-                failedAttempts = if (stage == LessonStage.PRACTICING) state.failedAttempts + 1 else state.failedAttempts,
+                highlightIndices = highlight,
                 voicePhase = ClassVoicePhase.SPEAKING,
+                isLoading = false,
             )
         }
     }
 
-    private fun inferStage(studentText: String): LessonStage {
-        val text = studentText.lowercase()
-        return when {
-            text.contains("domin") || text.contains("listo") || text.contains("termin") -> LessonStage.MASTERED
-            text.contains("pract") || text.contains("otra vez") -> LessonStage.PRACTICING
-            else -> LessonStage.EXPLORING
+    private fun evaluateCurrentStep(
+        state: ConversationalClassUiState,
+        step: MissionStep,
+        text: String,
+    ): StepEvaluation = when (state.mission?.boardType) {
+        MissionBoardType.OBJECTS_COUNT -> {
+            val target = step.targetCount
+            val counted = state.countedIndices.size
+            val spoken = parseStudentNumber(text)
+            val accepted = counted == target || spoken == target
+            StepEvaluation(
+                accepted = accepted,
+                feedback = if (accepted) {
+                    "Contaste $target objetos. Muy bien."
+                } else {
+                    "Contaste $counted de $target. Toca los que faltan."
+                },
+                eventText = if (accepted) "all_counted:$target" else "counted:${counted}_of_$target",
+                markAllCounted = spoken == target && counted != target,
+            )
         }
+
+        MissionBoardType.BALANCE_SCALE -> {
+            val left = state.leftCount
+            val right = state.rightCount
+            val target = step.targetCount
+            val accepted = when (step.success) {
+                MissionSuccessCondition.EQUAL_TO_LEFT -> left == right && left == target
+                MissionSuccessCondition.MATCH_TARGET_LEFT_RIGHT -> left == target && right == target
+                MissionSuccessCondition.NONE -> false
+            }
+            StepEvaluation(
+                accepted = accepted,
+                feedback = if (accepted) {
+                    "Balanza igualada en $target. Muy bien."
+                } else {
+                    "Pon $target en cada plato para igualar la balanza."
+                },
+                eventText = "balance_l${left}_r${right}_goal$target",
+                markAllCounted = false,
+            )
+        }
+
+        else -> StepEvaluation(false, "Sigue con la leccion.", null, false)
     }
 
-    private fun tolerateBackwardStage(current: LessonStage, incoming: LessonStage): LessonStage {
-        val order = listOf(
-            LessonStage.TEACHING,
-            LessonStage.EXPLORING,
-            LessonStage.PRACTICING,
-            LessonStage.MASTERED,
-        )
-        return if (incoming.ordinal >= current.ordinal) incoming else current
+    private fun parseStudentNumber(text: String): Int? {
+        val clean = normalizeText(text)
+        Regex("""\d+""").find(clean)?.value?.toIntOrNull()?.takeIf { it in 0..20 }?.let { return it }
+        for (value in 0..20) {
+            val word = normalizeText(NumberWords.word(value))
+            if (Regex("\\b$word\\b").containsMatchIn(clean)) return value
+        }
+        return null
     }
 
-    private fun List<ConversationTurn>.lastHaruStage(): LessonStage? {
-        val text = lastOrNull { it.role == "HARU" }?.text?.lowercase() ?: return null
+    private fun normalizeText(value: String): String = value
+        .lowercase()
+        .replace('á', 'a')
+        .replace('é', 'e')
+        .replace('í', 'i')
+        .replace('ó', 'o')
+        .replace('ú', 'u')
+        .trim()
+
+    private fun computeNextLevelId(levelId: String): String? {
+        val parts = levelId.split(".")
+        val unit = parts.getOrNull(0)?.toIntOrNull() ?: return null
+        val local = parts.getOrNull(1)?.toIntOrNull() ?: return null
         return when {
-            text.contains("domin") || text.contains("excelente") -> LessonStage.MASTERED
+            local < 10 -> "$unit.${local + 1}"
+            unit < 5 -> "${unit + 1}.1"
             else -> null
         }
     }
 
-    private fun parseBoardEvent(value: String): BoardEvent? = when {
-        value.startsWith("all_counted:") -> BoardEvent.COUNT_COMPLETED
-        value.startsWith("tapped_count:") -> BoardEvent.OBJECT_PLACED
-        value.contains("_state:equal") -> BoardEvent.SCALE_BALANCED
-        value.contains("_state:left_heavy") -> BoardEvent.SCALE_TIPPED_LEFT
-        value.contains("_state:right_heavy") -> BoardEvent.SCALE_TIPPED_RIGHT
-        else -> null
-    }
+    private data class StepEvaluation(
+        val accepted: Boolean,
+        val feedback: String,
+        val eventText: String?,
+        val markAllCounted: Boolean,
+    )
 
     /** Escritura opcional al BFF reutilizando el token de sesion ya existente. */
     fun interface BffProgressWriter {
@@ -333,5 +505,7 @@ class ConversationalClassPresenter(
     private companion object {
         const val MAX_HISTORY = 8
         const val MAX_TEXT = 500
+        const val MAX_OBJECTIVE_TEXT = 100
+        const val MAX_EVENT_TEXT = 30
     }
 }
