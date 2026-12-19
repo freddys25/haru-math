@@ -8,12 +8,9 @@ import com.haru.math.BuildConfig
 import com.haru.math.data.security.CryptoBox
 import com.haru.math.data.voice.ElevenLabsDefaults
 import com.haru.math.data.voice.VoiceMode
-import com.haru.math.domain.security.PinHasher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.withContext
 
 data class ParentalSettingsSnapshot(
     val geminiApiKey: String,
@@ -37,6 +34,22 @@ class ParentalSettingsStore(context: Context) {
     private val legacyPrefs = appContext.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
     private val legacyCrypto = CryptoBox(appContext)
     private val prefs: SharedPreferences = openSecurePreferences()
+
+    private val pinStore = object : PinCredentialStore {
+        override val salt: String? get() = prefs.getString(KEY_PIN_SALT, null)
+        override val hash: String? get() = prefs.getString(KEY_PIN_HASH, null)
+        override fun save(salt: String, hash: String) {
+            prefs.edit()
+                .putString(KEY_PIN_SALT, salt)
+                .putString(KEY_PIN_HASH, hash)
+                .apply()
+        }
+        override fun clear() = prefs.edit()
+            .remove(KEY_PIN_SALT)
+            .remove(KEY_PIN_HASH)
+            .apply()
+    }
+    private val pinManager = PinCredentialManager(pinStore)
 
     /**
      * Desbloqueo QA de proceso, nunca persistido: al reiniciar la app vuelve a false
@@ -201,65 +214,27 @@ class ParentalSettingsStore(context: Context) {
         .apply()
 
     /**
-     * Establece el PIN usando hash PBKDF2 v2 (formato pbkdf2:).
-     * Si existe un PIN v1 anterior y la verificacion con el anterior pasa,
-     * lo migrara automaticamente a v2 (rehash-on-verify).
+     * Crea o reemplaza el PIN parental. Valida el formato (4 digitos) y guarda
+     * sal + hash PBKDF2 v2. No exige un PIN previo: permite la creacion inicial.
      */
     suspend fun setPin(pin: String) {
-        if (!verifyPin(pin)) return
-        val salt = PinHasher.newSalt()
-        val hashed = withContext(Dispatchers.Default) { PinHasher.hashV2(pin, salt) }
-        prefs.edit()
-            .putString(KEY_PIN_SALT, salt)
-            .putString(KEY_PIN_HASH, hashed)
-            .apply()
+        pinManager.setPin(pin)
     }
 
-    /**
-     * Verificacion asincrona del PIN con rehash-on-verify.
-     * - Si el hash almacenado tiene prefijo pbkdf2:, usa PBKDF2 (v2).
-     * - En otro caso, usa SHA-256 (v1) y migrara a v2 si la verificacion pasa.
-     *
-     * El parametro [stored] permite probar con un hash alternativo; si es null,
-     * se usa el hash almacenado en preferencias.
-     */
-    suspend fun verifyPinAsync(input: String, stored: String? = null): Boolean {
-        val salt = prefs.getString(KEY_PIN_SALT, null) ?: return false
-        val storedHash = stored ?: prefs.getString(KEY_PIN_HASH, null) ?: return false
+    /** Cambio seguro: exige el PIN actual antes de guardar el nuevo. */
+    suspend fun changePin(currentPin: String, newPin: String): Boolean =
+        pinManager.changePin(currentPin, newPin)
 
-        val verified = withContext(Dispatchers.Default) {
-            when {
-                PinHasher.isPbkdf2(storedHash) -> PinHasher.verifyAsync(input, salt, storedHash)
-                else -> PinHasher.verify(input, salt, storedHash) // Legacy v1 SHA-256
-            }
-        }
+    fun hasPin(): Boolean = pinManager.hasPin()
 
-        // Rehash-on-verify: migrar hash v1 a v2
-        if (verified && !PinHasher.isPbkdf2(storedHash)) {
-            val newHash = withContext(Dispatchers.Default) { PinHasher.hashV2(input, salt) }
-            prefs.edit().putString(KEY_PIN_HASH, newHash).apply()
-        }
+    /** Verificacion asincrona con rehash-on-verify de hashes v1 a v2. */
+    suspend fun verifyPinAsync(input: String, stored: String? = null): Boolean =
+        pinManager.verifyPinAsync(input, stored)
 
-        return verified
-    }
+    /** Verificacion sincronica solo para hashes v1; rechaza PBKDF2. */
+    fun verifyPin(pin: String): Boolean = pinManager.verifyPin(pin)
 
-    /**
-     * Verificacion sincronica del PIN para compatibilidad hacia atras (v1 SHA-256).
-     * Rechaza hashes v2 ya que no pueden verificarse sincronicamente.
-     */
-    fun verifyPin(pin: String): Boolean {
-        val salt = prefs.getString(KEY_PIN_SALT, null) ?: return false
-        val storedHash = prefs.getString(KEY_PIN_HASH, null) ?: return false
-
-        // Si el hash empieza con pbkdf2:, no podemos verificar sincronicamente
-        if (PinHasher.isPbkdf2(storedHash)) {
-            return false
-        }
-
-        return PinHasher.verify(pin, salt, storedHash)
-    }
-
-    fun clearPin() = prefs.edit().remove(KEY_PIN_SALT).remove(KEY_PIN_HASH).apply()
+    fun clearPin() = pinStore.clear()
 
     fun markOnboardingComplete() =
         prefs.edit().putBoolean(KEY_ONBOARDING_DONE, true).apply()

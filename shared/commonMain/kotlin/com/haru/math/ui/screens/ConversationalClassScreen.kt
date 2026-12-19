@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -157,7 +158,7 @@ fun ConversationalClassScreen(
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Button(
@@ -166,6 +167,7 @@ fun ConversationalClassScreen(
                         minWidth = HaruDimens.TouchTarget,
                         minHeight = HaruDimens.TouchTarget,
                     ).weight(1f),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Text(text = "Hablar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
@@ -181,15 +183,23 @@ fun ConversationalClassScreen(
                         minHeight = HaruDimens.TouchTarget,
                     ).weight(1f),
                     enabled = draft.isNotBlank(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Text(text = "Enviar", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Button(
                     onClick = onRepeatRequested,
                     modifier = Modifier.defaultMinSize(
                         minWidth = HaruDimens.TouchTarget,
                         minHeight = HaruDimens.TouchTarget,
                     ).weight(1f),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Text(text = "Repetir", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }
@@ -199,6 +209,7 @@ fun ConversationalClassScreen(
                         minWidth = HaruDimens.TouchTarget,
                         minHeight = HaruDimens.TouchTarget,
                     ).weight(1f),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                 ) {
                     Text(text = "Salir", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                 }

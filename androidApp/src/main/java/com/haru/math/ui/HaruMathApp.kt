@@ -122,6 +122,35 @@ private fun startDirectVoice(
     }
 }
 
+/** Reanuda automaticamente el turno pendiente tras conceder RECORD_AUDIO. */
+private fun resumeClassVoiceAfterPermission(
+    screen: Screen,
+    container: AppContainer,
+    appScope: CoroutineScope,
+) {
+    if (screen !is Screen.Conversational) return
+    val presenter = container.conversationalClass
+    presenter.setStatusMessage("")
+    if (!container.speech.available) {
+        container.showVoiceNotice(SpeechErrorMessages.SERVICE_TEXT)
+        return
+    }
+    appScope.launch {
+        presenter.setVoicePhase(ClassVoicePhase.LISTENING)
+        container.avatarController.setListening(true)
+        container.speech.startListening()
+        val heard = container.speech.awaitTranscript()
+        container.avatarController.setListening(false)
+        val heardText = heard.transcript?.trim().orEmpty()
+        if (heardText.isBlank()) {
+            presenter.setVoicePhase(ClassVoicePhase.IDLE)
+            container.showVoiceNotice(heard.note.ifBlank { SpeechErrorMessages.NO_MATCH_TEXT })
+        } else {
+            speakClassReply(presenter.registerVoiceTranscript(heardText), container)
+        }
+    }
+}
+
 /** Helper function to start class voice in Conversational screen. */
 private fun startClassVoice(
     screen: Screen,
@@ -153,6 +182,7 @@ private fun startClassVoice(
         Manifest.permission.RECORD_AUDIO,
     ) == PackageManager.PERMISSION_GRANTED
     if (!granted) {
+        Log.i("HaruSpeech", "Hablar pulsado en Conversational: solicitando RECORD_AUDIO")
         setClassVoicePending(true)
         micPermission.launch(Manifest.permission.RECORD_AUDIO)
         return
@@ -268,50 +298,26 @@ fun HaruMathApp(container: AppContainer) {
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
+            Log.i("HaruSpeech", "RECORD_AUDIO concedido, pending=$classVoicePending")
             if (classVoicePending) {
                 classVoicePending = false
-                // Continue with class voice after permission granted
-                if (screen !is Screen.Conversational) return@rememberLauncherForActivityResult
-                val presenter = container.conversationalClass
-                if (presenter.state.value.voicePhase == ClassVoicePhase.LISTENING) {
-                    appScope.launch {
-                        container.avatarController.setListening(false)
-                        val heard = container.speech.stopAndTranscribe()
-                        val heardText = heard.transcript?.trim().orEmpty()
-                        if (heardText.isBlank()) {
-                            presenter.setVoicePhase(ClassVoicePhase.IDLE)
-                            container.showVoiceNotice(heard.note.ifBlank { SpeechErrorMessages.NO_MATCH_TEXT })
-                        } else {
-                            speakClassReply(presenter.registerVoiceTranscript(heardText), container)
-                        }
-                    }
-                } else if (container.speech.available) {
-                    appScope.launch {
-                        presenter.setVoicePhase(ClassVoicePhase.LISTENING)
-                        container.avatarController.setListening(true)
-                        container.speech.startListening()
-                        val heard = container.speech.awaitTranscript()
-                        container.avatarController.setListening(false)
-                        val heardText = heard.transcript?.trim().orEmpty()
-                        if (heardText.isBlank()) {
-                            presenter.setVoicePhase(ClassVoicePhase.IDLE)
-                            container.showVoiceNotice(heard.note.ifBlank { SpeechErrorMessages.NO_MATCH_TEXT })
-                        } else {
-                            speakClassReply(presenter.registerVoiceTranscript(heardText), container)
-                        }
-                    }
+                // Reanuda automaticamente el turno pendiente sin exigir otro toque.
+                if (screen is Screen.Conversational) {
+                    resumeClassVoiceAfterPermission(screen, container, appScope)
                 } else {
-                    container.showVoiceNotice(SpeechErrorMessages.SERVICE_TEXT)
+                    startDirectVoice(screen = screen, container = container)
                 }
             } else {
                 startDirectVoice(screen = screen, container = container)
             }
         } else {
+            Log.w("HaruSpeech", "RECORD_AUDIO denegado, pending=$classVoicePending")
             classVoicePending = false
             container.showVoiceNotice(SpeechErrorMessages.PERMISSION_TEXT)
             if (screen is Screen.Exercise) container.exerciseViewModel.onVoicePermissionDenied()
             if (screen is Screen.Conversational) {
                 container.conversationalClass.setVoicePhase(ClassVoicePhase.IDLE)
+                container.conversationalClass.setStatusMessage(SpeechErrorMessages.PERMISSION_TEXT)
             }
         }
     }

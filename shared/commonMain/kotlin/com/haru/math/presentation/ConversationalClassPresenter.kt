@@ -66,6 +66,11 @@ class ConversationalClassPresenter(
         _state.update { it.copy(voicePhase = phase) }
     }
 
+    /** Mensaje amable visible en la pantalla, por ejemplo al denegar el microfono. */
+    fun setStatusMessage(message: String) {
+        _state.update { it.copy(statusMessage = message) }
+    }
+
     fun onObjectTapped(index: Int) {
         val state = _state.value
         if (state.mission?.boardType != MissionBoardType.OBJECTS_COUNT) return
