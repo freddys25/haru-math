@@ -120,7 +120,7 @@ fun ConversationalClassScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
                 val feedback = state.lastStepFeedback?.takeIf { it.isNotBlank() }
-                if (feedback != null && !completed) {
+                if (feedback != null) {
                     Text(
                         text = feedback,
                         style = MaterialTheme.typography.labelMedium,
@@ -217,7 +217,7 @@ fun ConversationalClassScreen(
                                 minHeight = HaruDimens.TouchTarget,
                             )
                             .weight(1f),
-                        enabled = !state.isSavingProgress && state.voicePhase != ClassVoicePhase.THINKING,
+                        enabled = !state.isLoading && !state.isSavingProgress,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                     ) {
                         Text(text = "¡Listo!", maxLines = 1)

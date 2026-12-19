@@ -257,9 +257,85 @@ class ConversationalClassPresenterTest {
         assertFalse(presenter.state.value.progressSaved)
     }
 
+    @Test
+    fun qa_written_three_advances_before_a_practicing_reply_and_never_reverts() = runTest {
+        val tutor = FakeTutor(reply = fakeReply(stage = LessonStage.PRACTICING))
+        var presenterRef: ConversationalClassPresenter? = null
+        var indexWhenTutorAsked = -1
+        var instructionWhenTutorAsked = ""
+        tutor.onAsk = {
+            val current = checkNotNull(presenterRef)
+            indexWhenTutorAsked = current.state.value.currentStepIndex
+            instructionWhenTutorAsked = current.state.value.currentInstruction
+        }
+        val presenter = ConversationalClassPresenter(tutor, FakeProgress())
+        presenterRef = presenter
+        presenter.start("1.1")
+
+        presenter.submitBoardCheck("3")
+
+        assertEquals(1, indexWhenTutorAsked)
+        assertEquals(1, presenter.state.value.currentStepIndex)
+        assertEquals(4, presenter.state.value.objectCount)
+        assertTrue(instructionWhenTutorAsked.contains("4 estrellas"))
+        assertTrue(presenter.state.value.currentInstruction.contains("4 estrellas"))
+        assertEquals(BoardTheme.STARS, presenter.state.value.boardTheme)
+        assertEquals(0, presenter.state.value.countedIndices.size)
+        assertEquals(LessonStage.PRACTICING, presenter.state.value.stage)
+        assertFalse(presenter.state.value.isCompleted)
+    }
+
+    @Test
+    fun qa_n1_three_steps_advance_without_reverting_and_save_progress() = runTest {
+        val tutor = FakeTutor(reply = fakeReply(stage = LessonStage.PRACTICING))
+        val progress = FakeProgress()
+        val presenter = ConversationalClassPresenter(tutor, progress)
+        presenter.start("1.1")
+
+        repeat(3) { index -> presenter.onObjectTapped(index) }
+        presenter.submitBoardCheck()
+        assertEquals(1, presenter.state.value.currentStepIndex)
+        assertEquals(4, presenter.state.value.objectCount)
+        assertTrue(presenter.state.value.currentInstruction.contains("4 estrellas"))
+
+        presenter.submitBoardCheck("4")
+        assertEquals(2, presenter.state.value.currentStepIndex)
+        assertEquals(5, presenter.state.value.objectCount)
+        assertTrue(presenter.state.value.currentInstruction.contains("5 mangos"))
+
+        repeat(5) { index -> presenter.onObjectTapped(index) }
+        presenter.submitBoardCheck()
+
+        assertEquals(2, presenter.state.value.currentStepIndex)
+        assertEquals(LessonStage.MASTERED, presenter.state.value.stage)
+        assertTrue(presenter.state.value.isCompleted)
+        assertTrue(presenter.state.value.lastStepFeedback.orEmpty().contains("Nivel dominado"))
+        assertTrue(presenter.saveProgressIfMastered())
+        assertTrue("1.1" in progress.completed)
+    }
+
+    @Test
+    fun qa_incomplete_count_gives_a_hint_and_keeps_listo_actionable() = runTest {
+        val tutor = FakeTutor(reply = fakeReply(stage = LessonStage.EXPLORING))
+        val presenter = ConversationalClassPresenter(tutor, FakeProgress())
+        presenter.start("1.1")
+        presenter.onObjectTapped(0)
+
+        val reply = presenter.submitBoardCheck()
+
+        assertNotNull(reply)
+        assertEquals(0, presenter.state.value.currentStepIndex)
+        assertEquals(1, presenter.state.value.countedIndices.size)
+        assertEquals(3, presenter.state.value.objectCount)
+        assertTrue(presenter.state.value.lastStepFeedback.orEmpty().contains("1 de 3"))
+        assertFalse(tutor.lastContext?.respuesta_aceptada == true)
+        assertFalse(presenter.state.value.isLoading)
+    }
+
     private class FakeTutor(
         private val reply: TutorReply = fakeReply(),
         private val throwError: Boolean = false,
+        var onAsk: (() -> Unit)? = null,
     ) : TutorClient {
         var calls: Int = 0
             private set
@@ -269,6 +345,7 @@ class ConversationalClassPresenterTest {
         override suspend fun ask(context: TutorContext): TutorReply {
             calls++
             lastContext = context
+            onAsk?.invoke()
             if (throwError) error("network down")
             return reply
         }

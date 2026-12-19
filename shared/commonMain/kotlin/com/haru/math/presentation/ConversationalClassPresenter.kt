@@ -65,6 +65,7 @@ class ConversationalClassPresenter(
             currentStepIndex = 0,
             totalSteps = mission.steps.size,
             boardCommand = mission.boardType.name,
+            isLoading = false,
             nextLevelId = computeNextLevelId(levelId),
         )
     }
@@ -185,12 +186,9 @@ class ConversationalClassPresenter(
         return sendTurn(
             studentText = prompt,
             accepted = false,
-            countFailure = false,
             eventText = null,
             objective = state.currentInstruction,
             lessonStage = state.stage,
-            advance = false,
-            markAllCounted = false,
             feedback = null,
         )
     }
@@ -244,38 +242,93 @@ class ConversationalClassPresenter(
         val evaluation = evaluateCurrentStep(state, step, text)
         val accepted = evaluation.accepted
         val isLastStep = state.currentStepIndex >= state.totalSteps - 1
-        val nextInstruction = state.mission?.steps
-            ?.getOrNull(state.currentStepIndex + 1)
-            ?.instruction
-            ?: step.instruction
-        val objective = if (accepted && !isLastStep) nextInstruction else step.instruction
+        val nextStep = if (accepted && !isLastStep) {
+            state.mission?.steps?.getOrNull(state.currentStepIndex + 1)
+        } else {
+            null
+        }
+        val objective = when {
+            accepted && isLastStep -> step.instruction
+            accepted -> nextStep?.instruction ?: step.instruction
+            else -> step.instruction
+        }
         val lessonStage = when {
             accepted && isLastStep -> LessonStage.MASTERED
             accepted -> LessonStage.PRACTICING
             else -> state.stage
         }
+        val feedback = when {
+            accepted && isLastStep -> "¡Nivel dominado! Haru te felicita."
+            accepted -> "¡Muy bien! Vamos al Reto ${state.currentStepIndex + 2}"
+            else -> evaluation.feedback
+        }
+
+        // Avance determinista ANTES de la red: la UI nunca espera al tutor.
+        _state.update { current ->
+            applyDeterministicStep(current, accepted, isLastStep, nextStep, evaluation, feedback)
+        }
+
         return sendTurn(
             studentText = text.take(MAX_TEXT),
             accepted = accepted,
-            countFailure = !accepted,
             eventText = evaluation.eventText,
             objective = objective,
             lessonStage = lessonStage,
-            advance = accepted,
-            markAllCounted = evaluation.markAllCounted,
-            feedback = evaluation.feedback,
+            feedback = feedback,
+        )
+    }
+
+    /**
+     * Unica fuente de verdad del avance. Se ejecuta antes de `tutor.ask`, de modo
+     * que `applyReply` no pueda revertir el paso con una respuesta tardia.
+     */
+    private fun applyDeterministicStep(
+        state: ConversationalClassUiState,
+        accepted: Boolean,
+        isLastStep: Boolean,
+        nextStep: MissionStep?,
+        evaluation: StepEvaluation,
+        feedback: String,
+    ): ConversationalClassUiState {
+        val counting = state.mission?.boardType == MissionBoardType.OBJECTS_COUNT
+        val advanced = accepted && nextStep != null
+        val counted = when {
+            advanced && counting -> emptySet()
+            accepted && evaluation.markAllCounted && counting -> (0 until state.objectCount).toSet()
+            else -> state.countedIndices
+        }
+        return state.copy(
+            currentStepIndex = if (advanced) state.currentStepIndex + 1 else state.currentStepIndex,
+            currentStep = nextStep ?: state.currentStep,
+            currentInstruction = nextStep?.instruction ?: state.currentInstruction,
+            instructionShort = nextStep?.instruction ?: state.instructionShort,
+            objectCount = if (advanced && counting) nextStep.targetCount else state.objectCount,
+            leftCount = if (advanced && !counting) nextStep.initialLeftCount else state.leftCount,
+            rightCount = if (advanced && !counting) nextStep.initialRightCount else state.rightCount,
+            boardTheme = nextStep?.theme ?: state.boardTheme,
+            countedIndices = counted,
+            highlightIndices = if (advanced) emptySet() else state.highlightIndices,
+            lastBoardEvent = if (advanced) "" else state.lastBoardEvent,
+            stage = when {
+                accepted && isLastStep -> LessonStage.MASTERED
+                accepted -> LessonStage.PRACTICING
+                else -> state.stage
+            },
+            isCompleted = if (accepted && isLastStep) true else state.isCompleted,
+            statusMessage = if (accepted && isLastStep) "Nivel dominado" else state.statusMessage,
+            lastStepFeedback = feedback,
+            failedAttempts = if (!accepted) state.failedAttempts + 1 else state.failedAttempts,
+            isLoading = true,
+            voicePhase = ClassVoicePhase.THINKING,
         )
     }
 
     private suspend fun sendTurn(
         studentText: String,
         accepted: Boolean,
-        countFailure: Boolean,
         eventText: String?,
         objective: String,
         lessonStage: LessonStage,
-        advance: Boolean,
-        markAllCounted: Boolean,
         feedback: String?,
     ): TutorReply? {
         val state = _state.value
@@ -305,9 +358,9 @@ class ConversationalClassPresenter(
         )
         _state.update {
             it.copy(
+                isLoading = true,
                 voicePhase = ClassVoicePhase.THINKING,
-                failedAttempts = if (countFailure) it.failedAttempts + 1 else it.failedAttempts,
-                lastStepFeedback = feedback,
+                lastStepFeedback = feedback ?: it.lastStepFeedback,
             )
         }
         val reply = try {
@@ -315,15 +368,7 @@ class ConversationalClassPresenter(
         } catch (_: Exception) {
             localReply(context, lessonStage)
         }
-        applyReply(
-            reply = reply,
-            studentText = studentText,
-            accepted = accepted,
-            lessonStage = lessonStage,
-            advance = advance,
-            markAllCounted = markAllCounted,
-            feedback = feedback,
-        )
+        applyReply(reply = reply, studentText = studentText)
         return reply
     }
 
@@ -342,75 +387,29 @@ class ConversationalClassPresenter(
         )
     }
 
-    private fun applyReply(
-        reply: TutorReply,
-        studentText: String,
-        accepted: Boolean,
-        lessonStage: LessonStage,
-        advance: Boolean,
-        markAllCounted: Boolean,
-        feedback: String?,
-    ) {
+    /**
+     * El tutor solo aporta texto, emocion e historial. El paso, el tablero y el
+     * estado de completado ya fueron decididos por [applyDeterministicStep]
+     * antes de la llamada HTTP, por lo que aqui no se pueden revertir.
+     */
+    private fun applyReply(reply: TutorReply, studentText: String) {
         val socratic = reply.socratic
-        val isLastStep = lessonStage == LessonStage.MASTERED
-        val shouldAdvance = advance && !isLastStep
         _state.update { state ->
             val withStudent = ConversationTurn.student(studentText.take(MAX_TEXT))
             val history = (state.history + withStudent + ConversationTurn.haru(reply.text))
                 .takeLast(MAX_HISTORY)
-            val nextIndex = if (shouldAdvance) {
-                (state.currentStepIndex + 1).coerceAtMost((state.totalSteps - 1).coerceAtLeast(0))
-            } else {
-                state.currentStepIndex
-            }
-            val nextStep = if (shouldAdvance) state.mission?.steps?.getOrNull(nextIndex) else null
-            val counting = state.mission?.boardType == MissionBoardType.OBJECTS_COUNT
-            val counted = when {
-                nextStep != null && counting -> emptySet()
-                markAllCounted && counting -> (0 until state.objectCount).toSet()
-                else -> state.countedIndices
-            }
-            val objectCount = if (nextStep != null && counting) nextStep.targetCount else state.objectCount
-            val leftCount = if (nextStep != null && !counting) nextStep.initialLeftCount else state.leftCount
-            val rightCount = if (nextStep != null && !counting) nextStep.initialRightCount else state.rightCount
-            val theme = nextStep?.theme ?: state.boardTheme
-            val instruction = nextStep?.instruction ?: state.currentInstruction
-            val highlight = if (nextStep != null) {
-                emptySet()
-            } else {
-                socratic?.comandoPizarra?.highlightIndices
-                    ?.filter { it >= 0 }
-                    ?.toSet()
-                    ?: state.highlightIndices
-            }
-            val stage = if (accepted) lessonStage else state.stage
-            val stepFeedback = when {
-                isLastStep -> "Nivel dominado"
-                accepted -> "Reto completado. Siguiente reto listo."
-                else -> feedback ?: state.lastStepFeedback
-            }
+            val highlight = socratic?.comandoPizarra?.highlightIndices
+                ?.filter { it >= 0 }
+                ?.toSet()
+                ?: state.highlightIndices
             state.copy(
                 history = history,
                 haruSubtitle = reply.text,
                 lastHaruMessage = reply.text,
                 avatarEmotion = socratic?.emocionAvatar?.wire ?: reply.emotion.tag,
-                stage = stage,
-                isCompleted = isLastStep || state.isCompleted,
-                statusMessage = if (isLastStep) "Nivel dominado" else state.statusMessage,
-                lastStepFeedback = stepFeedback,
-                currentStepIndex = nextIndex,
-                currentStep = nextStep ?: state.currentStep,
-                currentInstruction = instruction,
-                instructionShort = instruction,
-                countedIndices = counted,
-                objectCount = objectCount,
-                leftCount = leftCount,
-                rightCount = rightCount,
-                boardTheme = theme,
                 highlightIndices = highlight,
-                lastBoardEvent = if (nextStep != null) "" else state.lastBoardEvent,
-                boardCommand = state.mission?.boardType?.name ?: state.boardCommand,
                 voicePhase = ClassVoicePhase.SPEAKING,
+                isLoading = false,
             )
         }
     }

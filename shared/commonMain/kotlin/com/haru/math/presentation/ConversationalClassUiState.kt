@@ -41,6 +41,7 @@ data class ConversationalClassUiState(
     val sessionToken: String? = null,
     val failedAttempts: Int = 0,
     val isSavingProgress: Boolean = false,
+    val isLoading: Boolean = false,
     val progressSaved: Boolean = false,
     val currentStep: MissionStep? = null,
     val currentStepIndex: Int = 0,
