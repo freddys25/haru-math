@@ -1,5 +1,6 @@
 package com.haru.math.ui.onboarding
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -53,7 +54,6 @@ fun ParentalSettingsScreen(
     onTestVoice: () -> Unit,
     onSaveVoiceSettings: () -> Unit,
     onLoadVoices: () -> Unit,
-    onClose: () -> Unit,
     onLevelSelected: (LevelSpec) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -73,6 +73,51 @@ fun ParentalSettingsScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = Color(0xFF666666),
         )
+        Spacer(Modifier.height(12.dp))
+
+        // QA Card moved to top - required for quick testing access
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFF6F0FF)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Modo QA / Pruebas", style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "Desbloqueo solo en memoria: se apaga al reiniciar y no borra el progreso real.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color(0xFF6A4C93),
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Desbloquear los 50 niveles temporalmente",
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(checked = qaUnlocked, onCheckedChange = onQaUnlockChange)
+                }
+
+                Spacer(Modifier.height(12.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { onOpenLevelNow(1) },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Abrir N1 (1.1)")
+                    }
+                    Button(
+                        onClick = { onOpenLevelNow(11) },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Abrir N2 (2.1)")
+                    }
+                }
+            }
+        }
+
         Spacer(Modifier.height(12.dp))
 
         Card(
@@ -167,7 +212,7 @@ fun ParentalSettingsScreen(
                         if (selectedSpec == null) {
                             "N$selectedLevel"
                         } else {
-                            "N${selectedSpec.levelNumber} · U${selectedSpec.unitId} · ${selectedSpec.title} · ${selectedSpec.scaffoldLevel.name}"
+                            "N${selectedSpec.levelNumber} U${selectedSpec.unitId} ${selectedSpec.title} ${selectedSpec.scaffoldLevel.name}"
                         },
                     )
                 }
@@ -179,7 +224,7 @@ fun ParentalSettingsScreen(
                         DropdownMenuItem(
                             text = {
                                 Text(
-                                    "N${spec.levelNumber} · U${spec.unitId} · ${spec.title} · ${spec.scaffoldLevel.name}",
+                                    "N${spec.levelNumber} U${spec.unitId} ${spec.title} ${spec.scaffoldLevel.name}",
                                     style = MaterialTheme.typography.bodyMedium,
                                 )
                             },
@@ -200,7 +245,7 @@ fun ParentalSettingsScreen(
                     fontSize = 15,
                 )
             }
-        }
+        )
 
         if (state.message.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
