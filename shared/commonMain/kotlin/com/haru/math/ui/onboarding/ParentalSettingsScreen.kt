@@ -48,13 +48,11 @@ fun ParentalSettingsScreen(
     onElevenLabsKey: (String) -> Unit,
     onVoiceId: (String) -> Unit,
     onVoiceMode: (VoiceMode) -> Unit,
-    onPin: (String) -> Unit,
     onSaveGeminiSettings: () -> Unit,
     onTestConnection: () -> Unit,
     onTestVoice: () -> Unit,
     onSaveVoiceSettings: () -> Unit,
     onLoadVoices: () -> Unit,
-    onSavePin: () -> Unit,
     onClose: () -> Unit,
     onLevelSelected: (LevelSpec) -> Unit,
     modifier: Modifier = Modifier,
@@ -133,32 +131,6 @@ fun ParentalSettingsScreen(
             onSave = onSaveVoiceSettings,
             onTest = onTestVoice,
         )
-
-        Spacer(Modifier.height(12.dp))
-        Card(
-            shape = RoundedCornerShape(18.dp),
-            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-            colors = CardDefaults.cardColors(containerColor = Color.White),
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            Column(Modifier.padding(16.dp)) {
-                Text("Proteccion PIN (opcional)", style = MaterialTheme.typography.titleLarge)
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = state.pin,
-                    onValueChange = onPin,
-                    label = { Text("PIN de 4 digitos") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth(),
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                )
-                Spacer(Modifier.height(8.dp))
-                Button(onClick = onSavePin, enabled = state.pin.length == 4) {
-                    Text("Guardar PIN")
-                }
-            }
-        }
 
         Spacer(Modifier.height(12.dp))
         Card(

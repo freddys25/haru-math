@@ -5,7 +5,7 @@ package com.haru.math.presentation
  * Parte de la capa de presentacion compartida.
  *
  * La enum [VoiceMode] se mantiene en el módulo Android para evitar
- * romper la serializacion del PIN y las preferencias.
+ * romper la serializacion de las preferencias.
  */
 enum class VoiceMode {
     SYSTEM,
@@ -31,8 +31,6 @@ data class OnboardingUiState(
     val status: ConnectionStatus = ConnectionStatus.IDLE,
     val message: String = "",
     val qaUnlocked: Boolean = false,
-    val pin: String = "",
-    val pinConfigured: Boolean = false,
     val onboardingComplete: Boolean = false,
     val voiceOptions: List<String> = emptyList(),
     val voicesLoading: Boolean = false,

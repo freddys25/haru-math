@@ -19,7 +19,6 @@ data class ParentalSettingsSnapshot(
     val voiceMode: VoiceMode,
     val useElevenLabsTts: Boolean,
     val useBffTts: Boolean,
-    val pinConfigured: Boolean,
     val onboardingComplete: Boolean,
     val onboardingInfantilNombre: String,
     val onboardingInfantilEdad: Int?,
@@ -34,22 +33,6 @@ class ParentalSettingsStore(context: Context) {
     private val legacyPrefs = appContext.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
     private val legacyCrypto = CryptoBox(appContext)
     private val prefs: SharedPreferences = openSecurePreferences()
-
-    private val pinStore = object : PinCredentialStore {
-        override val salt: String? get() = prefs.getString(KEY_PIN_SALT, null)
-        override val hash: String? get() = prefs.getString(KEY_PIN_HASH, null)
-        override fun save(salt: String, hash: String) {
-            prefs.edit()
-                .putString(KEY_PIN_SALT, salt)
-                .putString(KEY_PIN_HASH, hash)
-                .apply()
-        }
-        override fun clear() = prefs.edit()
-            .remove(KEY_PIN_SALT)
-            .remove(KEY_PIN_HASH)
-            .apply()
-    }
-    private val pinManager = PinCredentialManager(pinStore)
 
     /**
      * Desbloqueo QA de proceso, nunca persistido: al reiniciar la app vuelve a false
@@ -85,8 +68,6 @@ class ParentalSettingsStore(context: Context) {
         readLegacy(KEY_ELEVEN)?.let { editor.putString(KEY_ELEVEN, it) }
         readLegacy(KEY_VOICE)?.let { editor.putString(KEY_VOICE, normalizedVoiceId(it)) }
         readLegacy(KEY_VOICE_MODE)?.let { editor.putString(KEY_VOICE_MODE, it) }
-        readLegacy(KEY_PIN_SALT)?.let { editor.putString(KEY_PIN_SALT, it) }
-        readLegacy(KEY_PIN_HASH)?.let { editor.putString(KEY_PIN_HASH, it) }
         if (legacyPrefs.contains(KEY_ONBOARDING_DONE)) {
             editor.putBoolean(KEY_ONBOARDING_DONE, legacyPrefs.getBoolean(KEY_ONBOARDING_DONE, false))
         }
@@ -137,7 +118,6 @@ class ParentalSettingsStore(context: Context) {
         voiceMode = voiceMode(),
         useElevenLabsTts = useElevenLabsTts(),
         useBffTts = useBffTts(),
-        pinConfigured = prefs.getString(KEY_PIN_HASH, null) != null,
         onboardingComplete = prefs.getBoolean(KEY_ONBOARDING_DONE, false),
         onboardingInfantilNombre = onboardingInfantilNombre(),
         onboardingInfantilEdad = onboardingInfantilEdad(),
@@ -213,29 +193,6 @@ class ParentalSettingsStore(context: Context) {
         .putBoolean(KEY_USE_BFF_TTS, mode == VoiceMode.BFF_TTS)
         .apply()
 
-    /**
-     * Crea o reemplaza el PIN parental. Valida el formato (4 digitos) y guarda
-     * sal + hash PBKDF2 v2. No exige un PIN previo: permite la creacion inicial.
-     */
-    suspend fun setPin(pin: String) {
-        pinManager.setPin(pin)
-    }
-
-    /** Cambio seguro: exige el PIN actual antes de guardar el nuevo. */
-    suspend fun changePin(currentPin: String, newPin: String): Boolean =
-        pinManager.changePin(currentPin, newPin)
-
-    fun hasPin(): Boolean = pinManager.hasPin()
-
-    /** Verificacion asincrona con rehash-on-verify de hashes v1 a v2. */
-    suspend fun verifyPinAsync(input: String, stored: String? = null): Boolean =
-        pinManager.verifyPinAsync(input, stored)
-
-    /** Verificacion sincronica solo para hashes v1; rechaza PBKDF2. */
-    fun verifyPin(pin: String): Boolean = pinManager.verifyPin(pin)
-
-    fun clearPin() = pinStore.clear()
-
     fun markOnboardingComplete() =
         prefs.edit().putBoolean(KEY_ONBOARDING_DONE, true).apply()
 
@@ -261,8 +218,6 @@ class ParentalSettingsStore(context: Context) {
         const val KEY_VOICE_MODE = "voice_mode"
         const val KEY_USE_ELEVEN_TTS = "use_elevenlabs_tts"
         const val KEY_USE_BFF_TTS = "use_bff_tts"
-        const val KEY_PIN_SALT = "pin_salt"
-        const val KEY_PIN_HASH = "pin_hash"
         const val KEY_ONBOARDING_DONE = "onboarding_complete"
         const val KEY_ONBOARDING_NOMBRE = "onboarding_nombre"
         const val KEY_ONBOARDING_EDAD = "onboarding_edad"
