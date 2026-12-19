@@ -56,6 +56,7 @@ fun ParentalSettingsScreen(
     onLoadVoices: () -> Unit,
     onLevelSelected: (LevelSpec) -> Unit,
     modifier: Modifier = Modifier,
+    onClose: () -> Unit,
 ) {
     var revealGemini by remember { mutableStateOf(false) }
     var levelMenuOpen by remember { mutableStateOf(false) }
@@ -245,7 +246,7 @@ fun ParentalSettingsScreen(
                     fontSize = 15,
                 )
             }
-        )
+        }
 
         if (state.message.isNotBlank()) {
             Spacer(Modifier.height(12.dp))
