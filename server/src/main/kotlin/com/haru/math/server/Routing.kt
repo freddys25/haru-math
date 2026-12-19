@@ -285,7 +285,7 @@ private fun normalizeEtapa(candidate: String?, accepted: Boolean): String {
 private fun fallbackBoardCommand(missionId: String?): BoardCommandDto = when (missionId?.trim()?.uppercase()) {
     "N1" -> BoardCommandDto(
         board_type = "OBJECTS_COUNT",
-        theme = "conteo",
+        theme = "APPLES",
         left_count = 2,
         target_count = 2,
         highlight_indices = listOf(0, 1),
@@ -293,7 +293,7 @@ private fun fallbackBoardCommand(missionId: String?): BoardCommandDto = when (mi
     )
     "N2" -> BoardCommandDto(
         board_type = "BALANCE_SCALE",
-        theme = "comparacion",
+        theme = "STARS",
         left_count = 1,
         right_count = 1,
         instruction_short = "Compara los dos lados de la balanza.",
@@ -398,7 +398,12 @@ internal fun fallbackSocratic(
     lessonStage: String? = null,
 ): TutorSocraticResponse {
     val etapaClase = if (conversational) {
-        normalizeEtapa(if (accepted) "PRACTICING" else (lessonStage ?: "TEACHING"), accepted)
+        val candidate = when {
+            accepted && lessonStage == "MASTERED" -> "MASTERED"
+            accepted -> "PRACTICING"
+            else -> lessonStage ?: "TEACHING"
+        }
+        normalizeEtapa(candidate, accepted)
     } else null
     val comando = if (conversational) fallbackBoardCommand(missionId) else null
     if (accepted) {
@@ -446,7 +451,7 @@ internal fun normalizeSocratic(
             accionUi = "habilitar_siguiente",
             nivelPista = 0,
             etapaClase = if (conversational) {
-                normalizeEtapa(candidate?.etapaClase ?: "PRACTICING", accepted = true)
+                normalizeEtapa(candidate?.etapaClase ?: lessonStage ?: "PRACTICING", accepted = true)
             } else null,
             comandoPizarra = if (conversational) {
                 candidate?.comandoPizarra ?: fallbackBoardCommand(missionId)
@@ -469,7 +474,7 @@ internal fun normalizeSocratic(
         accionUi = action,
         nivelPista = level,
         etapaClase = if (conversational) {
-            normalizeEtapa(candidate.etapaClase ?: lessonStage, accepted = false)
+            normalizeEtapa(candidate.etapaClase ?: lessonStage, accepted = accepted)
         } else null,
         comandoPizarra = if (conversational) {
             candidate.comandoPizarra ?: fallbackBoardCommand(missionId)
@@ -506,6 +511,25 @@ internal fun buildTutorSystemPrompt(state: TutorStatePayload, learningNotes: Str
         """.trimIndent()
     }
 
+    val conversational = state.conversation_history.isNotEmpty() ||
+        state.mission_id != null || state.lesson_stage != null || state.board_event != null
+    val schemaText = if (conversational) {
+        "Responde SOLO con un objeto JSON valido de seis campos: " +
+            "emocion_avatar (celebrando, animando, pensando o explicando), " +
+            "texto_voz (1 o 2 frases cortas, maximo 30 palabras, sin emojis ni markdown), " +
+            "accion_ui (ninguna, resaltar_objetos, mostrar_recta_numerica, descomponer_numero o habilitar_siguiente), " +
+            "nivel_pista (0 a 3), " +
+            "etapa_clase (TEACHING, EXPLORING, PRACTICING o MASTERED) " +
+            "y comando_pizarra (objeto con board_type OBJECTS_COUNT, BALANCE_SCALE o NONE; " +
+            "theme APPLES, STARS o MANGOS; left_count, right_count, target_count, " +
+            "highlight_indices e instruction_short). "
+    } else {
+        "Responde SOLO con un objeto JSON valido de cuatro campos: " +
+            "emocion_avatar (celebrando, animando, pensando o explicando), " +
+            "texto_voz (maximo 2 frases y 30 palabras, sin emojis ni markdown), " +
+            "accion_ui (ninguna, resaltar_objetos, mostrar_recta_numerica, descomponer_numero o habilitar_siguiente) " +
+            "y nivel_pista (0 a 3). "
+    }
     return "Eres Haru, una tutora infantil alegre, calida, paciente y alentadora de matematicas " +
         "para ninos de primaria. " +
         "Tono siempre amable: prohibido reganar, juzgar o usar frases negativas. " +
@@ -513,11 +537,7 @@ internal fun buildTutorSystemPrompt(state: TutorStatePayload, learningNotes: Str
         "Da pistas pequenas en lugar de la respuesta directa. " +
         "Responde en espanol con un maximo de 3 frases (mejor 2), claras y breves para leer en voz alta por TTS. " +
         "Recibes el estado del ejercicio en JSON: " + bffJson.encodeToString(state) + ". " +
-        "Responde SOLO con un objeto JSON valido de cuatro campos: " +
-        "emocion_avatar (celebrando, animando, pensando o explicando), " +
-        "texto_voz (maximo 2 frases y 30 palabras, sin emojis ni markdown), " +
-        "accion_ui (ninguna, resaltar_objetos, mostrar_recta_numerica, descomponer_numero o habilitar_siguiente) " +
-        "y nivel_pista (0 a 3). " +
+        schemaText +
         memoria + " " +
         scaffoldText + " " +
         "REGLA CERO SPOILERS: si respuesta_aceptada es false, NUNCA digas ni escribas la solucion. " +
@@ -548,11 +568,24 @@ private fun buildConversationalSection(state: TutorStatePayload): String {
     val boardText = state.board_event?.let {
         "Evento de pizarra reciente: ${sanitizePrompt(it).take(30)}. Comentalo con una frase breve."
     } ?: ""
+    val objectiveText = sanitizePrompt(state.objetivo_pedagogico).take(100)
+    val outcomeText = when {
+        state.respuesta_aceptada && state.lesson_stage == "MASTERED" ->
+            "El nino completo todos los retos y el juego valido el ultimo acierto. " +
+                "Celebra en 1 o 2 frases cortas para primaria y devuelve etapa_clase MASTERED."
+        state.respuesta_aceptada ->
+            "El nino acerto este reto. Felicitalo en 1 frase breve y anima a continuar con el siguiente reto " +
+                "indicado en objetivo_pedagogico: $objectiveText. Devuelve etapa_clase PRACTICING."
+        else ->
+            "El nino aun no acerto. Usa el evento de pizarra y objetivo_pedagogico: $objectiveText. " +
+                "Da una pista concreta en 1 frase, sin decir la respuesta final y sin marcar MASTERED."
+    }
     return """
         $historyText
         $missionText
         $stageText
         $boardText
+        $outcomeText
         Eres un tutor vivo y conversacional: responde a lo que el nino acaba de decir, no a una frase suelta.
         Pedagogia viva: constructivismo (el nino descubre), cognitivismo CPA (concreto, pictorico, abstracto) y conductismo (refuerzo breve del esfuerzo). No nombres estas teorias.
         Escribe 1 o 2 frases calidas y naturales, listas para leer en voz alta por TTS.

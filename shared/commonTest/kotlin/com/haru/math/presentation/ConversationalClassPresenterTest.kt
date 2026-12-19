@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 class ConversationalClassPresenterTest {
@@ -27,35 +28,38 @@ class ConversationalClassPresenterTest {
         presenter.start("1.1")
         assertEquals("N1", presenter.state.value.mission?.id)
         assertEquals(MissionBoardType.OBJECTS_COUNT, presenter.state.value.mission?.boardType)
-        assertEquals(5, presenter.state.value.objectCount)
+        assertEquals(3, presenter.state.value.objectCount)
+        assertEquals(0, presenter.state.value.currentStepIndex)
+        assertEquals(3, presenter.state.value.totalSteps)
+        assertTrue(presenter.state.value.currentInstruction.contains("3 manzanas"))
 
         presenter.onObjectTapped(0)
         presenter.onObjectTapped(2)
 
         assertEquals(0, tutor.calls)
-        assertEquals("tapped_count:2", presenter.state.value.lastBoardEvent)
+        assertEquals(2, presenter.state.value.countedIndices.size)
+        assertEquals("counted:2_of_3", presenter.state.value.lastBoardEvent)
         assertEquals("OBJECTS_COUNT", presenter.state.value.boardCommand)
     }
 
     @Test
-    fun n2_start_uses_balance_board_and_local_steps_do_not_call_tutor() = runTest {
+    fun n2_start_uses_balance_board_with_preloaded_left_plate() = runTest {
         val tutor = FakeTutor()
         val presenter = ConversationalClassPresenter(tutor, FakeProgress())
 
         presenter.start("2.1")
         assertEquals("N2", presenter.state.value.mission?.id)
         assertEquals(MissionBoardType.BALANCE_SCALE, presenter.state.value.mission?.boardType)
+        assertEquals(3, presenter.state.value.leftCount)
+        assertEquals(2, presenter.state.value.rightCount)
+        assertTrue(presenter.state.value.currentInstruction.contains("pon 1 en el plato derecho"))
 
-        presenter.onBalanceStep(isLeft = true, delta = 3)
-        presenter.onBalanceStep(isLeft = false, delta = 5)
+        presenter.onBalanceStep(isLeft = false, delta = 1)
 
         assertEquals(0, tutor.calls)
         assertEquals(3, presenter.state.value.leftCount)
-        assertEquals(5, presenter.state.value.rightCount)
-        assertEquals(
-            "balance_left:3_right:5_state:right_heavy",
-            presenter.state.value.lastBoardEvent,
-        )
+        assertEquals(3, presenter.state.value.rightCount)
+        assertEquals("balance_l3_r3_goal3", presenter.state.value.lastBoardEvent)
     }
 
     @Test
@@ -70,10 +74,14 @@ class ConversationalClassPresenterTest {
 
         val context = tutor.lastContext
         assertEquals("N1", context?.mission_id)
-        assertEquals(LessonStage.EXPLORING, context?.lesson_stage)
+        assertEquals(LessonStage.PRACTICING, context?.lesson_stage)
+        assertTrue(context?.respuesta_aceptada == true)
+        assertEquals("all_counted:3", context?.board_event)
+        assertEquals("Toca 4 estrellas y pulsa ¡Listo!", context?.objetivo_pedagogico)
         assertEquals(1, context?.conversation_history?.size)
         assertEquals("STUDENT", context?.conversation_history?.first()?.role)
         assertEquals(0, context?.intentos_fallidos)
+        assertEquals(1, presenter.state.value.currentStepIndex)
     }
 
     @Test
@@ -82,7 +90,7 @@ class ConversationalClassPresenterTest {
         val presenter = ConversationalClassPresenter(tutor, FakeProgress())
         presenter.start("1.1")
 
-        repeat(6) { index -> presenter.submitStudentTurn("Respuesta $index") }
+        repeat(6) { index -> presenter.submitStudentTurn(('a' + index).toString()) }
 
         val history = presenter.state.value.history
         assertEquals(8, history.size)
@@ -92,7 +100,7 @@ class ConversationalClassPresenterTest {
     }
 
     @Test
-    fun board_command_from_tutor_is_applied_to_state() = runTest {
+    fun board_command_does_not_overwrite_the_deterministic_step() = runTest {
         val tutor = FakeTutor(
             reply = fakeReply(
                 stage = LessonStage.EXPLORING,
@@ -100,6 +108,8 @@ class ConversationalClassPresenterTest {
                     boardType = MissionBoardType.OBJECTS_COUNT,
                     theme = "stars",
                     targetCount = 7,
+                    leftCount = 9,
+                    rightCount = 9,
                     highlightIndices = listOf(1, 3),
                     instructionShort = "Cuenta las estrellas",
                 ),
@@ -108,17 +118,19 @@ class ConversationalClassPresenterTest {
         val presenter = ConversationalClassPresenter(tutor, FakeProgress())
         presenter.start("1.1")
 
-        presenter.submitStudentTurn("Muestra las estrellas")
+        presenter.submitStudentTurn("Mira la pizarra")
 
-        assertEquals(BoardTheme.STARS, presenter.state.value.boardTheme)
-        assertEquals(7, presenter.state.value.objectCount)
+        assertEquals(BoardTheme.APPLES, presenter.state.value.boardTheme)
+        assertEquals(3, presenter.state.value.objectCount)
+        assertEquals(0, presenter.state.value.leftCount)
+        assertEquals(0, presenter.state.value.rightCount)
+        assertTrue(presenter.state.value.currentInstruction.contains("3 manzanas"))
         assertEquals(setOf(1, 3), presenter.state.value.highlightIndices)
-        assertEquals("Cuenta las estrellas", presenter.state.value.instructionShort)
     }
 
     @Test
-    fun mastered_reply_saves_progress_locally_and_through_bff() = runTest {
-        val tutor = FakeTutor(reply = fakeReply(stage = LessonStage.MASTERED))
+    fun n1_three_steps_reach_mastered_and_save_progress() = runTest {
+        val tutor = FakeTutor()
         val progress = FakeProgress()
         var savedTokens = 0
         val presenter = ConversationalClassPresenter(
@@ -131,13 +143,101 @@ class ConversationalClassPresenterTest {
         )
         presenter.start("1.1", sessionToken = "token-1")
 
-        presenter.submitStudentTurn("Ya se contar")
-        val saved = presenter.saveProgressIfMastered()
+        repeat(3) { stepIndex ->
+            val target = presenter.state.value.currentStep?.targetCount
+            assertNotNull(target)
+            repeat(target) { index -> presenter.onObjectTapped(index) }
+            presenter.submitBoardCheck()
 
-        assertTrue(saved)
+            assertEquals(
+                if (stepIndex == 2) LessonStage.MASTERED else LessonStage.PRACTICING,
+                presenter.state.value.stage,
+            )
+        }
+
+        assertTrue(presenter.state.value.isCompleted)
+        assertEquals(2, presenter.state.value.currentStepIndex)
+        assertEquals("1.2", presenter.state.value.nextLevelId)
+        assertTrue(presenter.saveProgressIfMastered())
         assertTrue("1.1" in progress.completed)
         assertEquals(1, savedTokens)
         assertTrue(presenter.state.value.progressSaved)
+    }
+
+    @Test
+    fun n1_incomplete_board_keeps_the_step() = runTest {
+        val tutor = FakeTutor()
+        val presenter = ConversationalClassPresenter(tutor, FakeProgress())
+        presenter.start("1.1")
+        presenter.onObjectTapped(0)
+
+        presenter.submitBoardCheck()
+
+        assertEquals(0, presenter.state.value.currentStepIndex)
+        assertEquals(1, presenter.state.value.countedIndices.size)
+        assertEquals(3, presenter.state.value.objectCount)
+        assertEquals(1, presenter.state.value.failedAttempts)
+        assertFalse(presenter.state.value.isCompleted)
+        assertTrue(presenter.state.value.lastStepFeedback.orEmpty().contains("1 de 3"))
+    }
+
+    @Test
+    fun n2_three_steps_reach_mastered_and_save_progress() = runTest {
+        val tutor = FakeTutor()
+        val progress = FakeProgress()
+        val presenter = ConversationalClassPresenter(tutor, progress)
+        presenter.start("2.1")
+
+        repeat(3) {
+            val step = presenter.state.value.currentStep
+            assertNotNull(step)
+            presenter.onBalanceChanged(step.initialLeftCount, step.initialRightCount)
+            presenter.onBalanceChanged(step.targetCount, step.targetCount)
+            presenter.submitBoardCheck()
+        }
+
+        assertEquals(LessonStage.MASTERED, presenter.state.value.stage)
+        assertTrue(presenter.state.value.isCompleted)
+        assertEquals(2, presenter.state.value.currentStepIndex)
+        assertEquals("2.2", presenter.state.value.nextLevelId)
+        assertTrue(presenter.saveProgressIfMastered())
+        assertTrue("2.1" in progress.completed)
+    }
+
+    @Test
+    fun n2_unbalanced_board_keeps_the_step() = runTest {
+        val tutor = FakeTutor()
+        val presenter = ConversationalClassPresenter(tutor, FakeProgress())
+        presenter.start("2.1")
+        presenter.onBalanceChanged(3, 1)
+
+        presenter.submitBoardCheck()
+
+        assertEquals(0, presenter.state.value.currentStepIndex)
+        assertEquals(3, presenter.state.value.leftCount)
+        assertEquals(1, presenter.state.value.rightCount)
+        assertEquals(1, presenter.state.value.failedAttempts)
+        assertFalse(presenter.state.value.isCompleted)
+    }
+
+    @Test
+    fun repeat_haru_does_not_call_tutor_or_mutate_the_board() = runTest {
+        val tutor = FakeTutor()
+        val presenter = ConversationalClassPresenter(tutor, FakeProgress())
+        presenter.start("1.1")
+        presenter.onObjectTapped(0)
+        presenter.submitStudentTurn("Hola")
+        val callsAfterTurn = tutor.calls
+        val historySize = presenter.state.value.history.size
+        val lastMessage = presenter.state.value.lastHaruMessage
+
+        val reply = presenter.repeatHaru()
+
+        assertEquals(lastMessage, reply?.text)
+        assertEquals(callsAfterTurn, tutor.calls)
+        assertEquals(historySize, presenter.state.value.history.size)
+        assertEquals(1, presenter.state.value.countedIndices.size)
+        assertEquals(3, presenter.state.value.objectCount)
     }
 
     @Test
@@ -152,7 +252,7 @@ class ConversationalClassPresenterTest {
         assertTrue(reply?.text?.isNotBlank() == true)
         assertEquals(4, presenter.state.value.leftCount)
         assertEquals(4, presenter.state.value.rightCount)
-        assertEquals("balance_left:4_right:4_state:equal", presenter.state.value.lastBoardEvent)
+        assertEquals("balance_l4_r4_goal3", presenter.state.value.lastBoardEvent)
         assertTrue(presenter.state.value.history.size <= 8)
         assertFalse(presenter.state.value.progressSaved)
     }
@@ -182,6 +282,7 @@ class ConversationalClassPresenterTest {
         override fun markComplete(nodeId: String) {
             completed.add(nodeId)
         }
+
         override fun reset() {
             completed.clear()
         }
@@ -190,13 +291,14 @@ class ConversationalClassPresenterTest {
 
 private fun fakeReply(
     stage: LessonStage = LessonStage.EXPLORING,
+    text: String = "Muy bien, sigamos.",
     board: TutorBoardCommand? = null,
 ): TutorReply = TutorReply(
     emotion = HaruEmotion.EXPLICANDO,
-    text = "Muy bien, sigamos.",
+    text = text,
     socratic = TutorResponseSocratic(
         emocionAvatar = TutorAvatarEmotion.EXPLICANDO,
-        textoVoz = "Muy bien, sigamos.",
+        textoVoz = text,
         accionUi = TutorUiAction.NINGUNA,
         nivelPista = 1,
         etapaClase = stage,

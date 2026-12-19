@@ -2,7 +2,6 @@ package com.haru.math.data
 
 import com.haru.math.data.tutor.BffTutorClient
 import com.haru.math.domain.curriculum.MissionBoardType
-import com.haru.math.domain.tutor.BoardEvent
 import com.haru.math.domain.tutor.ConversationTurn
 import com.haru.math.domain.tutor.LessonStage
 import com.haru.math.domain.tutor.TutorContext
@@ -65,7 +64,7 @@ class TutorConversationalContractTest {
             },
             mission_id = "n1",
             lesson_stage = LessonStage.EXPLORING,
-            board_event = BoardEvent.OBJECT_PLACED,
+            board_event = "counted:2_of_4",
         )
 
         BffTutorClient("http://bff.test", engine).ask(ctx)
@@ -73,7 +72,7 @@ class TutorConversationalContractTest {
         val payload = Json.parseToJsonElement(captured).jsonObject
         assertEquals("N1", payload.getValue("mission_id").jsonPrimitive.content)
         assertEquals("EXPLORING", payload.getValue("lesson_stage").jsonPrimitive.content)
-        assertEquals("OBJECT_PLACED", payload.getValue("board_event").jsonPrimitive.content)
+        assertEquals("counted:2_of_4", payload.getValue("board_event").jsonPrimitive.content)
         val history = payload.getValue("conversation_history").jsonArray
         assertEquals(8, history.size)
         assertEquals("HARU", history[0].jsonObject.getValue("role").jsonPrimitive.content)

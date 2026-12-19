@@ -180,9 +180,10 @@ data class TutorContext(
      */
     val lesson_stage: LessonStage? = null,
     /**
-     * Evento del tablero: BOARD_EVENT para notificar acciones del niño.
+     * Evento del tablero: descripcion breve y acotada de la accion del nino.
+     * Viaja al BFF como texto para que el tutor comente el estado real del reto.
      */
-    val board_event: BoardEvent? = null,
+    val board_event: String? = null,
 )
 
 /**

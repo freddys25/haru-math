@@ -3,14 +3,10 @@ package com.haru.math.ui.components.board
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -33,7 +29,7 @@ import com.haru.math.ui.graphics.HaruYellow
 import com.haru.math.ui.theme.HaruDimens
 import com.haru.math.ui.theme.HaruType
 
-/** Tablero reutilizable de conteo: los toques solo cambian estado local. */
+/** Tablero de conteo: los toques solo cambian estado local y el objetivo es fijo. */
 @Composable
 fun ObjectsCountBoard(
     objectCount: Int,
@@ -42,7 +38,6 @@ fun ObjectsCountBoard(
     highlightIndices: Set<Int>,
     instruction: String,
     onObjectTapped: (Int) -> Unit,
-    onCountChanged: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = theme.colors()
@@ -58,39 +53,17 @@ fun ObjectsCountBoard(
             Text(
                 text = instruction.ifBlank { "Toca cada objeto para contar" },
                 style = MaterialTheme.typography.bodyMedium,
+                fontSize = HaruType.Body,
                 textAlign = TextAlign.Center,
                 color = HaruInk,
             )
             Spacer(Modifier.height(HaruDimens.SpaceMd))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Button(
-                    onClick = { onCountChanged(-1) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = HaruDimens.TouchTarget, minHeight = HaruDimens.TouchTarget)
-                        .semantics { contentDescription = "Quitar un objeto" },
-                ) {
-                    Text(text = "-", fontSize = HaruType.Key)
-                }
-                Text(
-                    text = "$objectCount",
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = HaruInk,
-                    modifier = Modifier.padding(horizontal = HaruDimens.SpaceLg),
-                )
-                Button(
-                    onClick = { onCountChanged(1) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = HaruDimens.TouchTarget, minHeight = HaruDimens.TouchTarget)
-                        .semantics { contentDescription = "Anadir un objeto" },
-                ) {
-                    Text(text = "+", fontSize = HaruType.Key)
-                }
-            }
-            Spacer(Modifier.height(HaruDimens.SpaceMd))
+            Text(
+                text = "Objetos del reto: $objectCount",
+                style = MaterialTheme.typography.labelMedium,
+                color = HaruInk,
+            )
+            Spacer(Modifier.height(HaruDimens.SpaceSm))
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
