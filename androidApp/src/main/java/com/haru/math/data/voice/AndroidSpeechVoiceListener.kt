@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.util.Log
 import androidx.core.content.ContextCompat
 import com.haru.math.domain.tutor.SpeechInput
 import com.haru.math.domain.tutor.SpeechResult
@@ -86,6 +87,7 @@ class AndroidSpeechVoiceListener(
         }
 
         override fun onError(error: Int) {
+            Log.w(TAG, "onError: code=$error, turn=${turnState.turnCount}")
             turnState.fail(error)
             finishTerminal(SpeechErrorMessages.forCode(error), null)
         }
@@ -96,6 +98,7 @@ class AndroidSpeechVoiceListener(
                 ?.firstOrNull()
                 ?.trim()
                 .orEmpty()
+            Log.i(TAG, "onResults: hasText=${text.isNotEmpty()}, length=${text.length}, turn=${turnState.turnCount}")
             partialText = ""
             turnState.complete()
             if (text.isEmpty()) {
@@ -106,10 +109,12 @@ class AndroidSpeechVoiceListener(
         }
 
         override fun onPartialResults(partialResults: Bundle?) {
-            partialText = partialResults
+            val received = partialResults
                 ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                 ?.firstOrNull()
                 .orEmpty()
+            partialText = received
+            Log.i(TAG, "onPartialResults: length=${received.length}, turn=${turnState.turnCount}")
         }
 
         override fun onEvent(eventType: Int, params: Bundle?) = Unit
@@ -126,20 +131,25 @@ class AndroidSpeechVoiceListener(
             onLevel(0f)
             partialText = ""
             terminalHandled = true
+            Log.i(TAG, "startListening: permissionGranted=$permissionGranted, available=$available, turn=${turnState.turnCount}")
 
             when {
                 !permissionGranted -> {
+                    Log.w(TAG, "startListening aborted: RECORD_AUDIO not granted")
                     finishTerminal(SpeechErrorMessages.PERMISSION_TEXT, null)
                 }
                 !SpeechRecognizer.isRecognitionAvailable(appContext) -> {
+                    Log.w(TAG, "startListening aborted: SpeechRecognizer unavailable")
                     finishTerminal(SpeechErrorMessages.SERVICE_TEXT, null)
                 }
                 speakingProvider() -> {
+                    Log.i(TAG, "startListening deferred: Haru is speaking")
                     finishTerminal("Espera a que Haru termine de hablar. Inténtalo ahora.", null)
                 }
                 else -> {
                     val current = recognizerFactory(appContext)
                     if (current == null) {
+                        Log.w(TAG, "startListening aborted: recognizerFactory returned null")
                         finishTerminal(SpeechErrorMessages.SERVICE_TEXT, null)
                         return@launch
                     }
@@ -149,10 +159,12 @@ class AndroidSpeechVoiceListener(
                     finishSignal = CompletableDeferred()
                     terminalHandled = false
                     coordination.onListeningStarted()
+                    Log.i(TAG, "startListening: recognizer started, turn=${turnState.turnCount}")
                     current.startListening(recognitionIntent())
                     timeoutJob = launch {
                         delay(TURN_TIMEOUT_MS)
                         if (finishSignal.isActive) {
+                            Log.w(TAG, "startListening timeout after ${TURN_TIMEOUT_MS}ms, turn=${turnState.turnCount}")
                             turnState.fail(SpeechErrors.SPEECH_TIMEOUT)
                             finishTerminal(SpeechErrorMessages.TIMEOUT_TEXT, null)
                         }
@@ -195,6 +207,7 @@ class AndroidSpeechVoiceListener(
 
     private fun finishTerminal(message: String, transcript: String?) {
         if (terminalHandled) return
+        Log.i(TAG, "finishTerminal: hasTranscript=${transcript != null}, hasMessage=${message.isNotEmpty()}, turn=${turnState.turnCount}")
         terminalHandled = true
         finalText = transcript
         note = message
@@ -237,6 +250,7 @@ class AndroidSpeechVoiceListener(
         CompletableDeferred<SpeechResult>().also { it.complete(SpeechResult(transcript, message)) }
 
     private companion object {
+        const val TAG = "HaruSpeech"
         const val TURN_TIMEOUT_MS = 12_000L
         const val FINAL_RESULT_GRACE_MS = 1_200L
     }

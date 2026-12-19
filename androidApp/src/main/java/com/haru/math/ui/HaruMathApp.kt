@@ -1,10 +1,12 @@
 package com.haru.math.ui
 
 import android.Manifest
+import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Log
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Box
@@ -37,10 +39,14 @@ import com.haru.math.debug.DebugCommand
 import com.haru.math.debug.DebugTestBridge
 import com.haru.math.domain.curriculum.CurriculumNode
 import com.haru.math.domain.curriculum.LevelId
+import com.haru.math.domain.curriculum.LevelMission
+import com.haru.math.presentation.ClassVoicePhase
+import com.haru.math.presentation.ConversationalClassPresenter
 import com.haru.math.presentation.MapViewModel
 import com.haru.math.state.AppContainer
 import com.haru.math.ui.avatar.HaruAvatarCornerWidget
 import com.haru.math.ui.avatar.HaruInteractionState
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import com.haru.math.ui.components.Duolingo3DButton
 import com.haru.math.ui.components.ParentalSettingsDialog
@@ -52,6 +58,7 @@ import com.haru.math.ui.exercise.ExerciseScreen
 import com.haru.math.ui.lab.ContextualLabSheet
 import com.haru.math.ui.map.LevelMapScreen
 import com.haru.math.ui.onboarding.OnboardingScreen
+import com.haru.math.ui.screens.ConversationalClassScreen
 import com.haru.math.ui.screens.LessonScreen
 import com.haru.math.ui.screens.LoginScreen
 import com.haru.math.ui.qaTag
@@ -68,7 +75,136 @@ private sealed class Screen {
     object Onboarding : Screen()
     object Map : Screen()
     data class Exercise(val levelId: String) : Screen()
+    data class Conversational(val levelId: String) : Screen()
     data class Lab(val unit: Int, val back: Screen) : Screen()
+}
+
+private fun navigate(node: CurriculumNode): Screen = when (node) {
+    is CurriculumNode.Lesson -> routeLevel(node.lesson.levelId.raw)
+    is CurriculumNode.Lab -> Screen.Exercise(LevelId(node.lab.unit, 9).raw)
+    is CurriculumNode.Chest -> Screen.Exercise(LevelId(node.chest.unit, 10).raw)
+}
+
+private fun routeLevel(levelId: String): Screen {
+    val parts = levelId.split('.')
+    val unit = parts.getOrNull(0)?.toIntOrNull() ?: 1
+    val localLevel = parts.getOrNull(1)?.toIntOrNull() ?: return Screen.Exercise(levelId)
+    val globalLevel = (unit - 1) * 10 + localLevel
+    return if (LevelMission.forLevel(globalLevel).boardType.isMission) {
+        Screen.Conversational(levelId)
+    } else {
+        Screen.Exercise(levelId)
+    }
+}
+
+/** Helper function to speak a tutor reply through the avatar voice system. */
+private fun speakClassReply(
+    reply: com.haru.math.domain.tutor.TutorReply?,
+    container: AppContainer,
+) {
+    if (reply == null) return
+    container.avatarController.setEmotion(reply.emotion)
+    container.voice.speak(
+        text = reply.text,
+        emotion = reply.emotion,
+        onAmplitude = { amplitude -> container.avatarController.setMouthAmplitude(amplitude) },
+    )
+}
+
+/** Helper function to start direct voice in exercise or other screens. */
+private fun startDirectVoice(
+    screen: Screen,
+    container: AppContainer,
+) {
+    when (screen) {
+        is Screen.Exercise -> container.exerciseViewModel.startDirectVoice()
+        else -> container.askDirectVoice()
+    }
+}
+
+/** Reanuda automaticamente el turno pendiente tras conceder RECORD_AUDIO. */
+private fun resumeClassVoiceAfterPermission(
+    screen: Screen,
+    container: AppContainer,
+    appScope: CoroutineScope,
+) {
+    if (screen !is Screen.Conversational) return
+    val presenter = container.conversationalClass
+    presenter.setStatusMessage("")
+    if (!container.speech.available) {
+        container.showVoiceNotice(SpeechErrorMessages.SERVICE_TEXT)
+        return
+    }
+    appScope.launch {
+        presenter.setVoicePhase(ClassVoicePhase.LISTENING)
+        container.avatarController.setListening(true)
+        container.speech.startListening()
+        val heard = container.speech.awaitTranscript()
+        container.avatarController.setListening(false)
+        val heardText = heard.transcript?.trim().orEmpty()
+        if (heardText.isBlank()) {
+            presenter.setVoicePhase(ClassVoicePhase.IDLE)
+            container.showVoiceNotice(heard.note.ifBlank { SpeechErrorMessages.NO_MATCH_TEXT })
+        } else {
+            speakClassReply(presenter.registerVoiceTranscript(heardText), container)
+        }
+    }
+}
+
+/** Helper function to start class voice in Conversational screen. */
+private fun startClassVoice(
+    screen: Screen,
+    container: AppContainer,
+    updateContext: Context,
+    appScope: CoroutineScope,
+    micPermission: ActivityResultLauncher<String>,
+    classVoicePending: () -> Boolean,
+    setClassVoicePending: (Boolean) -> Unit,
+) {
+    if (screen !is Screen.Conversational) return
+    val presenter = container.conversationalClass
+    if (presenter.state.value.voicePhase == ClassVoicePhase.LISTENING) {
+        appScope.launch {
+            container.avatarController.setListening(false)
+            val heard = container.speech.stopAndTranscribe()
+            val heardText = heard.transcript?.trim().orEmpty()
+            if (heardText.isBlank()) {
+                presenter.setVoicePhase(ClassVoicePhase.IDLE)
+                container.showVoiceNotice(heard.note.ifBlank { SpeechErrorMessages.NO_MATCH_TEXT })
+            } else {
+                speakClassReply(presenter.registerVoiceTranscript(heardText), container)
+            }
+        }
+        return
+    }
+    val granted = ContextCompat.checkSelfPermission(
+        updateContext,
+        Manifest.permission.RECORD_AUDIO,
+    ) == PackageManager.PERMISSION_GRANTED
+    if (!granted) {
+        Log.i("HaruSpeech", "Hablar pulsado en Conversational: solicitando RECORD_AUDIO")
+        setClassVoicePending(true)
+        micPermission.launch(Manifest.permission.RECORD_AUDIO)
+        return
+    }
+    if (!container.speech.available) {
+        container.showVoiceNotice(SpeechErrorMessages.SERVICE_TEXT)
+        return
+    }
+    appScope.launch {
+        presenter.setVoicePhase(ClassVoicePhase.LISTENING)
+        container.avatarController.setListening(true)
+        container.speech.startListening()
+        val heard = container.speech.awaitTranscript()
+        container.avatarController.setListening(false)
+        val heardText = heard.transcript?.trim().orEmpty()
+        if (heardText.isBlank()) {
+            presenter.setVoicePhase(ClassVoicePhase.IDLE)
+            container.showVoiceNotice(heard.note.ifBlank { SpeechErrorMessages.NO_MATCH_TEXT })
+        } else {
+            speakClassReply(presenter.registerVoiceTranscript(heardText), container)
+        }
+    }
 }
 
 @Composable
@@ -157,21 +293,32 @@ fun HaruMathApp(container: AppContainer) {
         checkVersion(manual = false)
     }
 
-    fun startDirectVoice() {
-        when (screen) {
-            is Screen.Exercise -> container.exerciseViewModel.startDirectVoice()
-            else -> container.askDirectVoice()
-        }
-    }
-
+    var classVoicePending by remember { mutableStateOf(false) }
     val micPermission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
-            startDirectVoice()
+            Log.i("HaruSpeech", "RECORD_AUDIO concedido, pending=$classVoicePending")
+            if (classVoicePending) {
+                classVoicePending = false
+                // Reanuda automaticamente el turno pendiente sin exigir otro toque.
+                if (screen is Screen.Conversational) {
+                    resumeClassVoiceAfterPermission(screen, container, appScope)
+                } else {
+                    startDirectVoice(screen = screen, container = container)
+                }
+            } else {
+                startDirectVoice(screen = screen, container = container)
+            }
         } else {
+            Log.w("HaruSpeech", "RECORD_AUDIO denegado, pending=$classVoicePending")
+            classVoicePending = false
             container.showVoiceNotice(SpeechErrorMessages.PERMISSION_TEXT)
             if (screen is Screen.Exercise) container.exerciseViewModel.onVoicePermissionDenied()
+            if (screen is Screen.Conversational) {
+                container.conversationalClass.setVoicePhase(ClassVoicePhase.IDLE)
+                container.conversationalClass.setStatusMessage(SpeechErrorMessages.PERMISSION_TEXT)
+            }
         }
     }
 
@@ -184,7 +331,7 @@ fun HaruMathApp(container: AppContainer) {
                 ) == PackageManager.PERMISSION_GRANTED
                 when {
                     !granted -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                    container.speech.available -> startDirectVoice()
+                    container.speech.available -> startDirectVoice(screen = screen, container = container)
                     else -> container.showVoiceNotice(SpeechErrorMessages.SERVICE_TEXT)
                 }
             }
@@ -200,9 +347,25 @@ fun HaruMathApp(container: AppContainer) {
 
     var loadedExercise by remember { mutableStateOf<String?>(null) }
     var loadedLab by remember { mutableStateOf<Int?>(null) }
+    var classStartedLevel by remember { mutableStateOf<String?>(null) }
+    var activeClassLevel by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(screen) {
         when (val current = screen) {
+            is Screen.Conversational -> {
+                if (classStartedLevel != current.levelId) {
+                    container.conversationalClass.start(
+                        current.levelId,
+                        container.sessionTokenFlow.value,
+                    )
+                    classStartedLevel = current.levelId
+                    speakClassReply(
+                        container.conversationalClass.sendTeachingTurn("Enséñame esta misión, Haru."),
+                        container,
+                    )
+                }
+                activeClassLevel = current.levelId
+            }
             is Screen.Exercise -> if (loadedExercise != current.levelId) {
                 container.exerciseViewModel.load(current.levelId)
                 loadedExercise = current.levelId
@@ -211,7 +374,18 @@ fun HaruMathApp(container: AppContainer) {
                 container.labViewModel.load(current.unit)
                 loadedLab = current.unit
             }
-            else -> Unit
+            else -> activeClassLevel = null
+        }
+    }
+
+    DisposableEffect(activeClassLevel) {
+        onDispose {
+            if (activeClassLevel != null) {
+                container.voice.stop()
+                container.avatarController.setListening(false)
+                container.avatarController.setMouthAmplitude(0f)
+                container.conversationalClass.setVoicePhase(ClassVoicePhase.IDLE)
+            }
         }
     }
 
@@ -232,9 +406,13 @@ fun HaruMathApp(container: AppContainer) {
                         if (spec == null || raw == null) {
                             Log.e(QA_TAG, "QA_OPEN FAIL level=${command.level} reason=invalid_level")
                         } else {
-                            container.exerciseViewModel.load(raw)
-                            loadedExercise = raw
-                            screen = Screen.Exercise(raw)
+                            if (routeLevel(raw) is Screen.Conversational) {
+                                screen = Screen.Conversational(raw)
+                            } else {
+                                container.exerciseViewModel.load(raw)
+                                loadedExercise = raw
+                                screen = Screen.Exercise(raw)
+                            }
                             showSettings = false
                             Log.i(
                                 QA_TAG,
@@ -267,6 +445,7 @@ fun HaruMathApp(container: AppContainer) {
     BackHandler(enabled = !showSettings && screen !is Screen.Map && screen !is Screen.Onboarding) {
         screen = when (val current = screen) {
             is Screen.Lab -> current.back
+            is Screen.Conversational -> Screen.Map
             is Screen.Exercise -> Screen.Map
             else -> Screen.Map
         }
@@ -371,6 +550,48 @@ fun HaruMathApp(container: AppContainer) {
                 stars = stars,
             )
 
+            is Screen.Conversational -> {
+                val startVoice: () -> Unit = {
+                    startClassVoice(
+                        screen = screen,
+                        container = container,
+                        updateContext = updateContext,
+                        appScope = appScope,
+                        micPermission = micPermission,
+                        classVoicePending = { classVoicePending },
+                        setClassVoicePending = { classVoicePending = it },
+                    )
+                }
+                ConversationalClassScreen(
+                    presenter = container.conversationalClass,
+                    onBack = { screen = Screen.Map },
+                    onSubmit = { text ->
+                        appScope.launch {
+                            val reply = container.conversationalClass.submitStudentTurn(text)
+                            container.conversationalClass.saveProgressIfMastered()
+                            speakClassReply(reply, container)
+                        }
+                    },
+                    onVoiceRequested = startVoice,
+                    onRepeatRequested = {
+                        appScope.launch {
+                            val reply = container.conversationalClass.repeatHaru()
+                            container.conversationalClass.saveProgressIfMastered()
+                            speakClassReply(reply, container)
+                        }
+                    },
+                    haruAvatarSlot = { avatarModifier ->
+                        HaruAvatarCornerWidget(
+                            controller = container.avatarController,
+                            interactionState = interactionState,
+                            micRmsLevel = micRms,
+                            onAvatarTapped = startVoice,
+                            modifier = avatarModifier.qaTag("conversational_haru_avatar"),
+                        )
+                    },
+                )
+            }
+
             is Screen.Exercise -> LessonScreen(
                 presenter = container.exerciseViewModel.presenter,
                 levelIdRaw = current.levelId,
@@ -406,7 +627,7 @@ fun HaruMathApp(container: AppContainer) {
 
         // Se dibuja después del panel: en el laboratorio Haru queda por encima del
         // velo y de la hoja, en la esquina superior derecha, sin solaparse.
-        if (screen !is Screen.Onboarding) {
+        if (screen !is Screen.Onboarding && screen !is Screen.Conversational) {
             HaruAvatarCornerWidget(
                 controller = container.avatarController,
                 interactionState = interactionState,
@@ -431,9 +652,13 @@ fun HaruMathApp(container: AppContainer) {
                 onOpenLevel = { levelNumber ->
                     val raw = container.curriculum.levelSpec(levelNumber)?.levelId?.raw
                     if (raw != null) {
-                        container.exerciseViewModel.load(raw)
-                        loadedExercise = raw
-                        screen = Screen.Exercise(raw)
+                        if (routeLevel(raw) is Screen.Conversational) {
+                            screen = Screen.Conversational(raw)
+                        } else {
+                            container.exerciseViewModel.load(raw)
+                            loadedExercise = raw
+                            screen = Screen.Exercise(raw)
+                        }
                         showSettings = false
                     }
                 },
@@ -530,10 +755,4 @@ fun HaruMathApp(container: AppContainer) {
             )
         }
     }
-}
-
-private fun navigate(node: CurriculumNode): Screen = when (node) {
-    is CurriculumNode.Lesson -> Screen.Exercise(node.lesson.levelId.raw)
-    is CurriculumNode.Lab -> Screen.Exercise(LevelId(node.lab.unit, 9).raw)
-    is CurriculumNode.Chest -> Screen.Exercise(LevelId(node.chest.unit, 10).raw)
 }

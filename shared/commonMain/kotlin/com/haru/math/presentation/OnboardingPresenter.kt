@@ -42,7 +42,6 @@ class OnboardingPresenter(
                     edad = edad,
                     onboardingInfantilCompleto = complete,
                     qaUnlocked = qaUnlocked,
-                    pinConfigured = port.isPinConfigured(),
                     onboardingComplete = port.isOnboardingComplete(),
                 )
             }
@@ -237,36 +236,6 @@ class OnboardingPresenter(
                         )
                     }
                 }
-        }
-    }
-
-    fun onPin(value: String) {
-        _uiState.update { it.copy(pin = value.filter { c -> c.isDigit() }.take(4)) }
-    }
-
-    /**
-     * Crea el PIN solo si aun no existe uno. Nunca sobrescribe un PIN existente:
-     * el cambio de PIN debe autenticarse con el anterior (fuera de este metodo).
-     * Actualiza pinConfigured solo tras persistir.
-     */
-    suspend fun createPin(pin: String): Boolean {
-        if (pin.length != 4 || pin.any { !it.isDigit() }) return false
-        if (port.isPinConfigured()) return false
-        port.setPin(pin)
-        _uiState.update {
-            it.copy(pin = "", pinConfigured = true, message = "PIN guardado.")
-        }
-        return true
-    }
-
-    fun savePin() {
-        val pin = _uiState.value.pin
-        if (pin.length != 4) return
-        scope.launch {
-            port.setPin(pin)
-            _uiState.update {
-                it.copy(pin = "", pinConfigured = true, message = "PIN guardado. Podras cambiarlo desde los ajustes.")
-            }
         }
     }
 

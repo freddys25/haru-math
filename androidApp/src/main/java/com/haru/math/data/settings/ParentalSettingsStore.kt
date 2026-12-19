@@ -8,12 +8,9 @@ import com.haru.math.BuildConfig
 import com.haru.math.data.security.CryptoBox
 import com.haru.math.data.voice.ElevenLabsDefaults
 import com.haru.math.data.voice.VoiceMode
-import com.haru.math.domain.security.PinHasher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.withContext
 
 data class ParentalSettingsSnapshot(
     val geminiApiKey: String,
@@ -22,7 +19,6 @@ data class ParentalSettingsSnapshot(
     val voiceMode: VoiceMode,
     val useElevenLabsTts: Boolean,
     val useBffTts: Boolean,
-    val pinConfigured: Boolean,
     val onboardingComplete: Boolean,
     val onboardingInfantilNombre: String,
     val onboardingInfantilEdad: Int?,
@@ -72,8 +68,6 @@ class ParentalSettingsStore(context: Context) {
         readLegacy(KEY_ELEVEN)?.let { editor.putString(KEY_ELEVEN, it) }
         readLegacy(KEY_VOICE)?.let { editor.putString(KEY_VOICE, normalizedVoiceId(it)) }
         readLegacy(KEY_VOICE_MODE)?.let { editor.putString(KEY_VOICE_MODE, it) }
-        readLegacy(KEY_PIN_SALT)?.let { editor.putString(KEY_PIN_SALT, it) }
-        readLegacy(KEY_PIN_HASH)?.let { editor.putString(KEY_PIN_HASH, it) }
         if (legacyPrefs.contains(KEY_ONBOARDING_DONE)) {
             editor.putBoolean(KEY_ONBOARDING_DONE, legacyPrefs.getBoolean(KEY_ONBOARDING_DONE, false))
         }
@@ -124,7 +118,6 @@ class ParentalSettingsStore(context: Context) {
         voiceMode = voiceMode(),
         useElevenLabsTts = useElevenLabsTts(),
         useBffTts = useBffTts(),
-        pinConfigured = prefs.getString(KEY_PIN_HASH, null) != null,
         onboardingComplete = prefs.getBoolean(KEY_ONBOARDING_DONE, false),
         onboardingInfantilNombre = onboardingInfantilNombre(),
         onboardingInfantilEdad = onboardingInfantilEdad(),
@@ -200,67 +193,6 @@ class ParentalSettingsStore(context: Context) {
         .putBoolean(KEY_USE_BFF_TTS, mode == VoiceMode.BFF_TTS)
         .apply()
 
-    /**
-     * Establece el PIN usando hash PBKDF2 v2 (formato pbkdf2:).
-     * Si existe un PIN v1 anterior y la verificacion con el anterior pasa,
-     * lo migrara automaticamente a v2 (rehash-on-verify).
-     */
-    suspend fun setPin(pin: String) {
-        if (!verifyPin(pin)) return
-        val salt = PinHasher.newSalt()
-        val hashed = withContext(Dispatchers.Default) { PinHasher.hashV2(pin, salt) }
-        prefs.edit()
-            .putString(KEY_PIN_SALT, salt)
-            .putString(KEY_PIN_HASH, hashed)
-            .apply()
-    }
-
-    /**
-     * Verificacion asincrona del PIN con rehash-on-verify.
-     * - Si el hash almacenado tiene prefijo pbkdf2:, usa PBKDF2 (v2).
-     * - En otro caso, usa SHA-256 (v1) y migrara a v2 si la verificacion pasa.
-     *
-     * El parametro [stored] permite probar con un hash alternativo; si es null,
-     * se usa el hash almacenado en preferencias.
-     */
-    suspend fun verifyPinAsync(input: String, stored: String? = null): Boolean {
-        val salt = prefs.getString(KEY_PIN_SALT, null) ?: return false
-        val storedHash = stored ?: prefs.getString(KEY_PIN_HASH, null) ?: return false
-
-        val verified = withContext(Dispatchers.Default) {
-            when {
-                PinHasher.isPbkdf2(storedHash) -> PinHasher.verifyAsync(input, salt, storedHash)
-                else -> PinHasher.verify(input, salt, storedHash) // Legacy v1 SHA-256
-            }
-        }
-
-        // Rehash-on-verify: migrar hash v1 a v2
-        if (verified && !PinHasher.isPbkdf2(storedHash)) {
-            val newHash = withContext(Dispatchers.Default) { PinHasher.hashV2(input, salt) }
-            prefs.edit().putString(KEY_PIN_HASH, newHash).apply()
-        }
-
-        return verified
-    }
-
-    /**
-     * Verificacion sincronica del PIN para compatibilidad hacia atras (v1 SHA-256).
-     * Rechaza hashes v2 ya que no pueden verificarse sincronicamente.
-     */
-    fun verifyPin(pin: String): Boolean {
-        val salt = prefs.getString(KEY_PIN_SALT, null) ?: return false
-        val storedHash = prefs.getString(KEY_PIN_HASH, null) ?: return false
-
-        // Si el hash empieza con pbkdf2:, no podemos verificar sincronicamente
-        if (PinHasher.isPbkdf2(storedHash)) {
-            return false
-        }
-
-        return PinHasher.verify(pin, salt, storedHash)
-    }
-
-    fun clearPin() = prefs.edit().remove(KEY_PIN_SALT).remove(KEY_PIN_HASH).apply()
-
     fun markOnboardingComplete() =
         prefs.edit().putBoolean(KEY_ONBOARDING_DONE, true).apply()
 
@@ -286,8 +218,6 @@ class ParentalSettingsStore(context: Context) {
         const val KEY_VOICE_MODE = "voice_mode"
         const val KEY_USE_ELEVEN_TTS = "use_elevenlabs_tts"
         const val KEY_USE_BFF_TTS = "use_bff_tts"
-        const val KEY_PIN_SALT = "pin_salt"
-        const val KEY_PIN_HASH = "pin_hash"
         const val KEY_ONBOARDING_DONE = "onboarding_complete"
         const val KEY_ONBOARDING_NOMBRE = "onboarding_nombre"
         const val KEY_ONBOARDING_EDAD = "onboarding_edad"

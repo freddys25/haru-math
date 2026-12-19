@@ -20,7 +20,6 @@ interface OnboardingPort {
     suspend fun clearOnboardingInfantil()
     suspend fun getOnboardingInfantil(): Pair<String, Int?>
     fun isOnboardingInfantilComplete(): Boolean
-    suspend fun setPin(pin: String)
     suspend fun testGeminiConnection(apiKey: String): String
     suspend fun fetchElevenLabsVoices(apiKey: String): List<String>
     fun isDeveloperUnlockEnabled(): Boolean
@@ -28,7 +27,6 @@ interface OnboardingPort {
     fun isDebug(): Boolean
     fun getVoiceOutput(): VoiceOutput?
     fun getAvatarController(): AvatarController?
-    fun isPinConfigured(): Boolean
     fun isOnboardingComplete(): Boolean
 }
 
