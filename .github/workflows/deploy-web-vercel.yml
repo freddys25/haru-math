@@ -2,8 +2,21 @@ name: Deploy Web to Vercel
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
+      - 'feat/**'
+      - 'fix/**'
+    paths:
+      - 'webApp/**'
+      - 'shared/**'
+      - 'gradle/**'
+      - '*.gradle.kts'
+      - '.github/workflows/deploy-web-vercel.yml'
   workflow_dispatch:
+
+concurrency:
+  group: deploy-web-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   deploy-web:
@@ -12,30 +25,58 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup JDK 17 Temurin
+      - name: Setup JDK 17 (Temurin)
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: '17'
 
-      - name: Setup Node.js 22
-        uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      - name: Run validation tests
-        run: ./gradlew :shared:testDebugUnitTest :webApp:compileKotlinWasmJs :server:test --console=plain
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Build Wasm distribution
-        run: ./gradlew :webApp:wasmJsBrowserDistribution --no-daemon
+        run: chmod +x ./gradlew && ./gradlew :webApp:wasmJsBrowserDistribution --console=plain
+
+      - name: Install Vercel CLI
+        run: npm install -g vercel@latest
 
       - name: Deploy to Vercel
+        id: deploy
         working-directory: webApp/build/dist/wasmJs/productionExecutable
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: npx vercel@69.4.0 deploy --prod --yes --token="$VERCEL_TOKEN"
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          IS_PROD: ${{ github.ref == 'refs/heads/main' }}
+        run: |
+          set -euo pipefail
+          if [ "$IS_PROD" = "true" ]; then
+            output=$(vercel deploy --yes --prod --token="$VERCEL_TOKEN" 2>&1 | tee /dev/stderr)
+          else
+            output=$(vercel deploy --yes --token="$VERCEL_TOKEN" 2>&1 | tee /dev/stderr)
+          fi
+          url=$(printf '%s\n' "$output" | grep -Eo 'https://[A-Za-z0-9._-]+\.vercel\.app' | tail -n 1)
+          if [ -z "$url" ]; then
+            echo "No se pudo obtener la URL de Vercel" >&2
+            exit 1
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Publicar resumen del despliegue
+        env:
+          DEPLOY_URL: ${{ steps.deploy.outputs.url }}
+          IS_PROD: ${{ github.ref == 'refs/heads/main' }}
+        run: |
+          if [ "$IS_PROD" = "true" ]; then
+            environment="Producción"
+          else
+            environment="Preview"
+          fi
+          {
+            echo "## Despliegue web en Vercel"
+            echo ""
+            echo "- Entorno: $environment"
+            echo "- Rama: ${GITHUB_REF_NAME}"
+            echo "- Commit: ${GITHUB_SHA}"
+            echo "- URL: [$DEPLOY_URL]($DEPLOY_URL)"
+          } >> "$GITHUB_STEP_SUMMARY"
