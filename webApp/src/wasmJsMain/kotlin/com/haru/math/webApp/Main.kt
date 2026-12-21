@@ -102,13 +102,13 @@ private fun WebApp() {
                         offlineMode = false
                         route = WebRoute.Map
                     }.onFailure { err ->
-                        println("[Auth] register failed: ${err::class.simpleName}: ${err.message}")
+                        consoleError("[Auth] register failed: ${err::class.simpleName}: ${err.message}")
                         errorMessage = when (err) {
                             is com.haru.math.data.BffAuthException.UserAlreadyExists -> "Ese nombre de usuario ya existe. Prueba iniciar sesion o elige otro nombre."
                             is com.haru.math.data.BffAuthException.InvalidCredentials -> "Datos invalidos. Revisa el usuario y un PIN de 4 a 12 digitos."
-                            is com.haru.math.data.BffAuthException.Network -> "No pudimos conectar con el servidor (red/CSP). Intenta de nuevo."
+                            is com.haru.math.data.BffAuthException.Network -> "Error de conexion (${err.message}). Intenta de nuevo."
                             is com.haru.math.data.BffAuthException.Server -> "No pudimos conectar con el servidor (${err.message}). Intenta de nuevo."
-                            else -> "No pudimos conectar con el servidor. Intenta de nuevo."
+                            else -> "No pudimos conectar con el servidor (${err::class.simpleName}). Intenta de nuevo."
                         }
                     }
                     isLoading = false
@@ -129,13 +129,13 @@ private fun WebApp() {
                         offlineMode = false
                         route = WebRoute.Map
                     }.onFailure { err ->
-                        println("[Auth] login failed: ${err::class.simpleName}: ${err.message}")
+                        consoleError("[Auth] login failed: ${err::class.simpleName}: ${err.message}")
                         errorMessage = when (err) {
                             is com.haru.math.data.BffAuthException.InvalidCredentials -> "Usuario o PIN incorrecto. Verifica tus datos o pulsa Crear cuenta nueva."
                             is com.haru.math.data.BffAuthException.UserAlreadyExists -> "Ese nombre de usuario ya existe. Prueba iniciar sesion o elige otro nombre."
-                            is com.haru.math.data.BffAuthException.Network -> "No pudimos conectar con el servidor (red/CSP). Intenta de nuevo."
+                            is com.haru.math.data.BffAuthException.Network -> "Error de conexion (${err.message}). Intenta de nuevo."
                             is com.haru.math.data.BffAuthException.Server -> "No pudimos conectar con el servidor (${err.message}). Intenta de nuevo."
-                            else -> "No pudimos conectar con el servidor. Intenta de nuevo."
+                            else -> "No pudimos conectar con el servidor (${err::class.simpleName}). Intenta de nuevo."
                         }
                     }
                     isLoading = false
@@ -234,7 +234,7 @@ private fun WebApp() {
                 onBack = { route = WebRoute.Map },
                 onCheckBoard = { answer ->
                     scope.launch {
-                        presenter.submitStudentTurn(answer)
+                        presenter.submitBoardCheck(answer)
                     }
                 },
                 onVoiceRequested = handleVoiceRequested,
@@ -293,6 +293,9 @@ private fun HaruAvatarWebSlot(modifier: Modifier) {
         modifier = modifier.background(Color(0xFF58CC02).copy(alpha = 0.1f))
     )
 }
+
+@JsFun("(message) => { console.error(message); }")
+private external fun consoleError(message: String)
 
 
 

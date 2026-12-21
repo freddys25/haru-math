@@ -2,18 +2,9 @@
 
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
-import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
-import io.ktor.client.request.get
-import io.ktor.client.request.header
-import io.ktor.client.request.post
-import io.ktor.client.request.setBody
-import io.ktor.client.statement.bodyAsText
-import io.ktor.http.ContentType
-import io.ktor.http.contentType
-import io.ktor.http.isSuccess
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -31,8 +22,7 @@ fun bffJson(): Json = Json { ignoreUnknownKeys = true }
 /**
  * Construye un HttpClient preparado para el BFF: ContentNegotiation JSON,
  * HttpTimeout explicito y errores HTTP como valores (no como excepciones).
- * Si [engine] es null se usa el motor por defecto de la plataforma. El cliente
- * resultante es reutilizable y no debe cerrarse por peticion.
+ * Lo usa la voz (bytes de audio); autenticacion y progreso usan [executeBffRequest].
  */
 fun createBffHttpClient(engine: HttpClientEngine? = null): HttpClient {
     val config: HttpClientConfig<*>.() -> Unit = {
@@ -48,8 +38,8 @@ fun createBffHttpClient(engine: HttpClientEngine? = null): HttpClient {
 }
 
 /**
- * Cliente compartido de proceso. Los adaptadores del BFF lo reutilizan y jamas
- * lo cierran por peticion, de modo que las conexiones se reciclan.
+ * Cliente compartido de proceso para la voz. Los adaptadores lo reutilizan y
+ * jamas lo cierran por peticion, de modo que las conexiones se reciclan.
  */
 val sharedBffHttpClient: HttpClient by lazy { createPlatformHttpClient() }
 
@@ -91,87 +81,105 @@ class BffHttpClient(
     private val root: String = baseUrl.trimEnd('/')
 
     suspend fun register(username: String, pin: String): Result<LoginResponse> = runCatching {
-        val safeUser = username.trim()
-        val safePin = pin.trim()
-        val response = try {
-            httpClient.post("$root/auth/register") {
-                contentType(ContentType.Application.Json)
-                setBody(LoginRequest(username = safeUser, pin = safePin))
-            }
-        } catch (t: Throwable) {
-            throw BffAuthException.Network(t.message ?: t::class.simpleName.orEmpty())
-        }
-        when (response.status.value) {
+        val request = BffRawRequest(
+            url = "$root/auth/register",
+            method = BffHttpMethod.POST,
+            body = bffJson().encodeToString(
+                LoginRequest.serializer(),
+                LoginRequest(username = username.trim(), pin = pin.trim()),
+            ),
+            headers = jsonHeaders(),
+        )
+        val raw = perform(request)
+        when (raw.status) {
             409 -> throw BffAuthException.UserAlreadyExists()
             401 -> throw BffAuthException.InvalidCredentials()
-            else -> {
-                if (!response.status.isSuccess()) {
-                    val body = runCatching { response.bodyAsText() }.getOrDefault("")
-                    throw BffAuthException.Server(response.status.value, body.take(120))
-                }
-            }
+            else -> requireSuccess(raw)
         }
-        response.body<LoginResponse>()
+        bffJson().decodeFromString<LoginResponse>(raw.body)
     }
 
     suspend fun login(username: String, pin: String): Result<LoginResponse> = runCatching {
-        val safeUser = username.trim()
-        val safePin = pin.trim()
-        val response = try {
-            httpClient.post("$root/auth/login") {
-                contentType(ContentType.Application.Json)
-                setBody(LoginRequest(username = safeUser, pin = safePin))
-            }
-        } catch (t: Throwable) {
-            throw BffAuthException.Network(t.message ?: t::class.simpleName.orEmpty())
-        }
-        when (response.status.value) {
+        val request = BffRawRequest(
+            url = "$root/auth/login",
+            method = BffHttpMethod.POST,
+            body = bffJson().encodeToString(
+                LoginRequest.serializer(),
+                LoginRequest(username = username.trim(), pin = pin.trim()),
+            ),
+            headers = jsonHeaders(),
+        )
+        val raw = perform(request)
+        when (raw.status) {
             401 -> throw BffAuthException.InvalidCredentials()
             409 -> throw BffAuthException.UserAlreadyExists()
-            else -> {
-                if (!response.status.isSuccess()) {
-                    val body = runCatching { response.bodyAsText() }.getOrDefault("")
-                    throw BffAuthException.Server(response.status.value, body.take(120))
-                }
-            }
+            else -> requireSuccess(raw)
         }
-        response.body<LoginResponse>()
+        bffJson().decodeFromString<LoginResponse>(raw.body)
     }
 
     suspend fun logout(token: String): Result<Unit> = runCatching {
-        val response = httpClient.post("$root/auth/logout") {
-            header(SESSION_HEADER, token)
-        }
-        if (!response.status.isSuccess()) {
-            error("HTTP ${response.status.value}")
-        }
+        val raw = perform(
+            BffRawRequest(
+                url = "$root/auth/logout",
+                method = BffHttpMethod.POST,
+                headers = sessionHeaders(token),
+            )
+        )
+        requireSuccess(raw)
         Unit
     }
 
     suspend fun getProgress(token: String): Result<UserProgressDto> = runCatching {
-        val response = httpClient.get("$root/progress") {
-            header(SESSION_HEADER, token)
-        }
-        if (!response.status.isSuccess()) {
-            error("HTTP ${response.status.value}")
-        }
-        response.body<UserProgressDto>()
+        val raw = perform(
+            BffRawRequest(
+                url = "$root/progress",
+                method = BffHttpMethod.GET,
+                headers = sessionHeaders(token),
+            )
+        )
+        requireSuccess(raw)
+        bffJson().decodeFromString<UserProgressDto>(raw.body)
     }
 
     suspend fun saveProgress(token: String, progress: UserProgressDto): Result<Unit> = runCatching {
-        val response = httpClient.post("$root/progress") {
-            header(SESSION_HEADER, token)
-            contentType(ContentType.Application.Json)
-            setBody(progress)
-        }
-        if (!response.status.isSuccess()) {
-            error("HTTP ${response.status.value}")
-        }
+        val raw = perform(
+            BffRawRequest(
+                url = "$root/progress",
+                method = BffHttpMethod.POST,
+                body = bffJson().encodeToString(UserProgressDto.serializer(), progress),
+                headers = sessionHeaders(token) + jsonHeaders(),
+            )
+        )
+        requireSuccess(raw)
         Unit
     }
+
+    private suspend fun perform(request: BffRawRequest): BffRawResponse = try {
+        executeBffRequest(request, httpClient)
+    } catch (t: Throwable) {
+        val kind = t::class.simpleName ?: "Throwable"
+        val detail = t.message?.take(80).orEmpty()
+        throw BffAuthException.Network("$kind: $detail".trim())
+    }
+
+    private fun requireSuccess(raw: BffRawResponse) {
+        if (raw.status !in 200..299) {
+            throw BffAuthException.Server(raw.status, raw.body.take(120))
+        }
+    }
+
+    private fun jsonHeaders(): Map<String, String> = mapOf(
+        "Content-Type" to "application/json",
+        "Accept" to "application/json",
+    )
+
+    private fun sessionHeaders(token: String): Map<String, String> = mapOf(
+        SESSION_HEADER to token,
+        "Accept" to "application/json",
+    )
 
     private companion object {
         const val SESSION_HEADER: String = "X-Haru-Session"
     }
 }
-
