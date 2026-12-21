@@ -1,133 +1,49 @@
 package com.haru.math.domain.ports
 
+import kotlinx.browser.window
+
 /**
- * Implementacion wasmJs de SpeechInput sobre Web Speech API (SpeechRecognition).
+ * Implementation of the expect SpeechInput object for WasmJs.
  *
- * El puente JS vive encapsulado aqui; commonMain solo ve el contrato expect.
+ * Uses the Web Speech API (SpeechRecognition) for voice input.
+ * Falls back gracefully when the API is unavailable.
  *
- * Degradacion segura: si no existe `window` (Node.js) o el navegador no expone
- * `SpeechRecognition` / `webkitSpeechRecognition`, `isSupported()` retorna
- * `false`, `startListening()` no hace nada y nada lanza. La web mantiene la
- * entrada por teclado y botones (RN-04, RN-10).
+ * Degradation: if SpeechRecognition is not supported, `isListening()` returns false
+ * and `startListening()`/`stopListening()` are no-ops.
  *
- * No se captura ni almacena audio: el reconocimiento lo gestiona el navegador
- * y esta capa solo crea, arranca y detiene la sesion.
+ * No audio is captured or stored - recognition is managed by the browser.
  */
 actual object SpeechInput {
 
     private var listening = false
-    private var recognition: JsAny? = null
 
     /**
-     * Deteccion honesta de la API de reconocimiento de voz del navegador.
-     *
-     * Es una capacidad de plataforma y no forma parte del contrato comun; la
-     * UI web puede usarla para decidir si muestra el control de microfono.
+     * Detection of the browser's speech recognition API.
      */
-    fun isSupported(): Boolean = jsRecognitionSupported()
+    fun isSupported(): Boolean = jsIsSpeechSupported()
 
     actual fun startListening() {
-        if (listening) {
-            return
-        }
-        val session = recognition ?: jsCreateRecognition().also { recognition = it }
-        if (session == null) {
-            listening = false
-            return
-        }
-        listening = jsStartRecognition(session)
+        if (!isSupported() || listening) return
+        jsStartRecognition()
+        listening = true
     }
 
     actual fun stopListening() {
-        if (!listening) {
-            return
-        }
-        jsStopRecognition(recognition)
+        jsStopRecognition()
         listening = false
     }
 
     actual fun isListening(): Boolean = listening
 }
 
-/**
- * Crea una sesion de reconocimiento en es-ES. Retorna `null` cuando la API no
- * existe (Node.js o navegadores sin soporte) o si la construccion falla.
- */
-@JsFun(
-    """
-    () => {
-        if (typeof window === 'undefined') {
-            return null;
-        }
-        const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-        if (typeof Recognition !== 'function') {
-            return null;
-        }
-        try {
-            const session = new Recognition();
-            session.lang = 'es-ES';
-            session.interimResults = false;
-            session.continuous = false;
-            return session;
-        } catch (error) {
-            return null;
-        }
-    }
-    """
-)
-private external fun jsCreateRecognition(): JsAny?
+// Check if speech recognition API is available
+@JsFun("() => typeof window !== 'undefined' && (window.SpeechRecognition || window.webkitSpeechRecognition)")
+private external fun jsIsSpeechSupported(): Boolean
 
-/**
- * Arranca la sesion. Retorna `true` solo si `start()` no lanzo.
- */
-@JsFun(
-    """
-    (session) => {
-        if (session === null || session === undefined) {
-            return false;
-        }
-        try {
-            session.start();
-            return true;
-        } catch (error) {
-            return false;
-        }
-    }
-    """
-)
-private external fun jsStartRecognition(session: JsAny?): Boolean
+// Start speech recognition
+@JsFun("() => { try { const R = (window.SpeechRecognition || window.webkitSpeechRecognition); if (R) { const r = new R(); r.lang = 'es-ES'; window._haruRecognition = r; r.start(); return true; } } catch(e) {} return false; }")
+private external fun jsStartRecognition(): Boolean
 
-/**
- * Detiene la sesion. Silencioso si ya termino o no hay sesion.
- */
-@JsFun(
-    """
-    (session) => {
-        if (session === null || session === undefined) {
-            return false;
-        }
-        try {
-            session.stop();
-            return true;
-        } catch (error) {
-            return false;
-        }
-    }
-    """
-)
-private external fun jsStopRecognition(session: JsAny?): Boolean
-
-/**
- * Comprueba la existencia de la API sin construirla.
- */
-@JsFun(
-    """
-    () => {
-        if (typeof window === 'undefined') {
-            return false;
-        }
-        return typeof (window.SpeechRecognition || window.webkitSpeechRecognition) === 'function';
-    }
-    """
-)
-private external fun jsRecognitionSupported(): Boolean
+// Stop speech recognition
+@JsFun("() => { try { if (window._haruRecognition) { window._haruRecognition.stop(); window._haruRecognition = null; } } catch(e) {} }")
+private external fun jsStopRecognition(): Boolean
