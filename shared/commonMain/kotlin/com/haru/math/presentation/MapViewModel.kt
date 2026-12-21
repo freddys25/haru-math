@@ -73,10 +73,11 @@ class MapViewModel(
             LevelAccessState.AVAILABLE_QA -> NodeVisualState.AVAILABLE_QA
         }
 
-    /** Extrae el levelId para pantallas de lección. */
+    /** Extrae el levelId para pantallas de lección, lab o cofre. */
     fun lessonIdFor(node: CurriculumNode): String? = when (node) {
         is CurriculumNode.Lesson -> node.lesson.levelId.raw
-        else -> null
+        is CurriculumNode.Lab -> "${node.lab.unit}.${node.lab.levelNumber}"
+        is CurriculumNode.Chest -> "${node.chest.unit}.${node.chest.levelNumber}"
     }
 }
 

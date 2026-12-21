@@ -1,35 +1,31 @@
 ﻿package com.haru.math.webApp
 
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.*
 import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.window.ComposeViewport
 import com.haru.math.data.BffHttpClient
 import com.haru.math.data.tutor.BffTutorClient
-import com.haru.math.domain.curriculum.CurriculumNode
+import com.haru.math.data.voice.BffTtsClient
 import com.haru.math.domain.curriculum.CurriculumRepository
-import com.haru.math.domain.math.MathEvaluationEngine
+import com.haru.math.domain.curriculum.LevelId
+import com.haru.math.domain.curriculum.NodeType
 import com.haru.math.domain.progress.InMemoryProgressRepository
-import com.haru.math.domain.progress.ProgressRepository
-import com.haru.math.domain.tutor.AvatarController
-import com.haru.math.domain.tutor.HaruEmotion
-import com.haru.math.domain.tutor.SpeechInput
-import com.haru.math.domain.tutor.SpeechResult
-import com.haru.math.domain.tutor.VoiceOutput
-import com.haru.math.presentation.ExercisePresenter
+import com.haru.math.presentation.ConversationalClassPresenter
 import com.haru.math.presentation.MapViewModel
-import com.haru.math.presentation.VoiceConversationPresenter
+import com.haru.math.presentation.OnboardingUiState
 import com.haru.math.ui.map.LevelMapScreen
-import com.haru.math.ui.screens.ExerciseScreen
-import com.haru.math.ui.screens.LessonScreen
+import com.haru.math.ui.onboarding.ParentalSettingsScreen
+import com.haru.math.ui.screens.ConversationalClassScreen
 import com.haru.math.ui.screens.LoginScreen
-import kotlinx.coroutines.CoroutineScope
+import com.haru.math.webApp.localStorage.LocalStorageSession
+import com.haru.math.webApp.voice.WebBffVoiceOutput
+import com.haru.math.webApp.voice.WebSpeechInput
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 
 /**
  * Punto de entrada grafico de Haru Math en el navegador.
@@ -44,6 +40,7 @@ fun main() {
 
 private sealed interface WebRoute {
     data object Map : WebRoute
+    data object Settings : WebRoute
     data class Lesson(val levelId: String, val nodeId: String) : WebRoute
 }
 
@@ -51,14 +48,28 @@ private sealed interface WebRoute {
 private fun WebApp() {
     val scope = rememberCoroutineScope()
     val client = remember { BffHttpClient() }
-    var sessionToken by remember { mutableStateOf<String?>(null) }
+    val bffTtsClient = remember {
+        BffTtsClient(sessionTokenProvider = { LocalStorageSession.token() })
+    }
+    val tutorClient = remember {
+        BffTutorClient(sessionTokenProvider = { LocalStorageSession.token() })
+    }
+
+    var sessionToken by remember { mutableStateOf(LocalStorageSession.token()) }
     var offlineMode by remember { mutableStateOf(false) }
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isRegisterMode by remember { mutableStateOf(false) }
+
     val progress = remember { InMemoryProgressRepository() }
     val curriculum = remember { CurriculumRepository(progress) }
-    val mapViewModel = remember { MapViewModel(curriculum = curriculum, progress = progress, scope = scope) }
+    val mapViewModel = remember {
+        MapViewModel(
+            curriculum = curriculum,
+            progress = progress,
+            scope = scope
+        )
+    }
     var route by remember { mutableStateOf<WebRoute>(WebRoute.Map) }
 
     // Auto-save progress every 30 seconds when logged in
@@ -70,7 +81,7 @@ private fun WebApp() {
                 token = token,
                 progress = com.haru.math.data.UserProgressDto(completedLevels = progressSnapshot),
             )
-            kotlinx.coroutines.delay(30_000)
+            delay(30_000)
         }
     }
 
@@ -80,8 +91,9 @@ private fun WebApp() {
                 errorMessage = null
                 isLoading = true
                 scope.launch {
-                    val result = client.register(username, pin)
+                    val result = client.register(username.trim(), pin.trim())
                     result.onSuccess { login ->
+                        LocalStorageSession.saveToken(login.token)
                         sessionToken = login.token
                         client.getProgress(login.token).onSuccess { dto ->
                             progress.replaceAll(dto.completedLevels)
@@ -89,8 +101,15 @@ private fun WebApp() {
                         }
                         offlineMode = false
                         route = WebRoute.Map
-                    }.onFailure {
-                        errorMessage = "No se pudo crear la cuenta. El nombre de usuario podria estar en uso."
+                    }.onFailure { err ->
+                        consoleError("[Auth] register failed: ${err::class.simpleName}: ${err.message}")
+                        errorMessage = when (err) {
+                            is com.haru.math.data.BffAuthException.UserAlreadyExists -> "Ese nombre de usuario ya existe. Prueba iniciar sesion o elige otro nombre."
+                            is com.haru.math.data.BffAuthException.InvalidCredentials -> "Datos invalidos. Revisa el usuario y un PIN de 4 a 12 digitos."
+                            is com.haru.math.data.BffAuthException.Network -> "Error de conexion (${err.message}). Intenta de nuevo."
+                            is com.haru.math.data.BffAuthException.Server -> "No pudimos conectar con el servidor (${err.message}). Intenta de nuevo."
+                            else -> "No pudimos conectar con el servidor (${err::class.simpleName}). Intenta de nuevo."
+                        }
                     }
                     isLoading = false
                 }
@@ -99,8 +118,9 @@ private fun WebApp() {
                 errorMessage = null
                 isLoading = true
                 scope.launch {
-                    val result = client.login(username, pin)
+                    val result = client.login(username.trim(), pin.trim())
                     result.onSuccess { login ->
+                        LocalStorageSession.saveToken(login.token)
                         sessionToken = login.token
                         client.getProgress(login.token).onSuccess { dto ->
                             progress.replaceAll(dto.completedLevels)
@@ -108,22 +128,25 @@ private fun WebApp() {
                         }
                         offlineMode = false
                         route = WebRoute.Map
-                    }.onFailure {
-                        errorMessage = "No pudimos iniciar sesion. Revisa tus datos o usa modo sin cuenta."
+                    }.onFailure { err ->
+                        consoleError("[Auth] login failed: ${err::class.simpleName}: ${err.message}")
+                        errorMessage = when (err) {
+                            is com.haru.math.data.BffAuthException.InvalidCredentials -> "Usuario o PIN incorrecto. Verifica tus datos o pulsa Crear cuenta nueva."
+                            is com.haru.math.data.BffAuthException.UserAlreadyExists -> "Ese nombre de usuario ya existe. Prueba iniciar sesion o elige otro nombre."
+                            is com.haru.math.data.BffAuthException.Network -> "Error de conexion (${err.message}). Intenta de nuevo."
+                            is com.haru.math.data.BffAuthException.Server -> "No pudimos conectar con el servidor (${err.message}). Intenta de nuevo."
+                            else -> "No pudimos conectar con el servidor (${err::class.simpleName}). Intenta de nuevo."
+                        }
                     }
                     isLoading = false
                 }
             },
-            onSkipOffline = {
-                errorMessage = null
-                sessionToken = null
+            onOfflineMode = {
                 offlineMode = true
                 route = WebRoute.Map
             },
-            onToggleMode = { isRegisterMode = !isRegisterMode },
             isLoading = isLoading,
             errorMessage = errorMessage,
-            isRegisterMode = isRegisterMode,
         )
         return
     }
@@ -136,143 +159,146 @@ private fun WebApp() {
                     val levelId = mapViewModel.lessonIdFor(node) ?: return@LevelMapScreen
                     route = WebRoute.Lesson(levelId = levelId, nodeId = node.id)
                 },
-                onSettings = { },
+                onSettings = { route = WebRoute.Settings },
+            )
+        }
+
+        WebRoute.Settings -> {
+            val settingsState = remember { OnboardingUiState() }
+            ParentalSettingsScreen(
+                state = settingsState,
+                levels = (1..50).mapNotNull { curriculum.levelSpec(it) },
+                qaUnlocked = false,
+                onQaUnlockChange = {},
+                onOpenLevelNow = { globalLevelNumber ->
+                    val spec = curriculum.levelSpec(globalLevelNumber) ?: return@ParentalSettingsScreen
+                    route = WebRoute.Lesson(levelId = spec.levelId.raw, nodeId = "lesson-${spec.levelId.raw}")
+                },
+                onGeminiKey = {},
+                onElevenLabsKey = {},
+                onVoiceId = {},
+                onVoiceMode = {},
+                onSaveGeminiSettings = {},
+                onTestConnection = {},
+                onTestVoice = {},
+                onSaveVoiceSettings = {},
+                onLoadVoices = {},
+                onLevelSelected = {},
+                onClose = { route = WebRoute.Map },
             )
         }
 
         is WebRoute.Lesson -> {
-            WebLessonFlow(
-                levelIdRaw = current.levelId,
-                nodeId = current.nodeId,
-                sessionToken = sessionToken,
-                curriculum = curriculum,
-                progress = progress,
-                scope = scope,
-                onBack = {
-                    mapViewModel.refresh()
-                    route = WebRoute.Map
+            val speechInput = remember { WebSpeechInput() }
+            val voiceOutput = remember {
+                WebBffVoiceOutput(
+                    bffTtsClient = bffTtsClient,
+                    onError = { message -> println("TTS Error: $message") },
+                    onFallback = { /* fallback silencioso */ },
+                )
+            }
+            val presenter = remember(current.levelId, sessionToken) {
+                ConversationalClassPresenter(
+                    tutor = tutorClient,
+                    progress = progress,
+                    bff = if (sessionToken != null) {
+                        object : ConversationalClassPresenter.BffProgressWriter {
+                            override suspend fun save(token: String) {
+                                client.saveProgress(
+                                    token,
+                                    com.haru.math.data.UserProgressDto(completedLevels = progress.completed().toList()),
+                                )
+                            }
+                        }
+                    } else null,
+                )
+            }
+
+            LaunchedEffect(current.levelId) {
+                presenter.start(current.levelId, sessionToken)
+            }
+
+            val handleVoiceRequested: () -> Unit = {
+                scope.launch {
+                    speechInput.startListening()
+                    val result = speechInput.stopAndTranscribe()
+                    val transcript = result.transcript
+                    if (transcript?.isNotBlank() == true) {
+                        presenter.submitStudentTurn(transcript)
+                    }
+                }
+            }
+
+            ConversationalClassScreen(
+                presenter = presenter,
+                onBack = { route = WebRoute.Map },
+                onCheckBoard = { answer ->
+                    scope.launch {
+                        presenter.submitBoardCheck(answer)
+                    }
+                },
+                onVoiceRequested = handleVoiceRequested,
+                onRepeatRequested = {
+                    scope.launch {
+                        val reply = presenter.repeatHaru()
+                        reply?.let {
+                            voiceOutput.speakReply(
+                                raw = it.text,
+                                onAmplitude = { },
+                                onDone = { }
+                            )
+                        }
+                    }
+                },
+                onNextLevel = {
+                    val nextLevelId = presenter.nextLevelId() ?: run {
+                        route = WebRoute.Map
+                        return@ConversationalClassScreen
+                    }
+                    val levelIdObj = try {
+                        LevelId.from(nextLevelId)
+                    } catch (_: Exception) {
+                        null
+                    }
+                    if (levelIdObj == null) {
+                        route = WebRoute.Map
+                        return@ConversationalClassScreen
+                    }
+                    val nextLevelSpec = curriculum.levelSpec(levelIdObj)
+                    val nextNodeId = nextLevelSpec?.let { spec ->
+                        when (spec.nodeType) {
+                            NodeType.LESSON -> "lesson-${spec.levelId.raw}"
+                            NodeType.LAB -> "lab-${spec.unitId}"
+                            NodeType.CHEST_BOSS -> "chest-${spec.unitId}"
+                        }
+                    }
+                    if (nextNodeId != null) {
+                        route = WebRoute.Lesson(levelId = nextLevelId, nodeId = nextNodeId)
+                    } else {
+                        route = WebRoute.Map
+                    }
+                },
+                haruAvatarSlot = { modifier ->
+                    HaruAvatarWebSlot(modifier)
                 },
             )
         }
     }
 }
 
+/** Placeholder del avatar en web. */
 @Composable
-private fun WebLessonFlow(
-    levelIdRaw: String,
-    nodeId: String,
-    sessionToken: String?,
-    curriculum: CurriculumRepository,
-    progress: InMemoryProgressRepository,
-    scope: CoroutineScope,
-    onBack: () -> Unit,
-) {
-    val client = remember(sessionToken) { BffHttpClient() }
-    val savingProgress = remember(progress, sessionToken, nodeId) {
-        SavingProgressRepository(
-            delegate = progress,
-            onCompleted = { completedNodeId ->
-                if (sessionToken != null && completedNodeId == nodeId) {
-                    scope.launch {
-                        client.saveProgress(
-                            token = sessionToken,
-                            progress = com.haru.math.data.UserProgressDto(
-                                completedLevels = progress.completed().toList(),
-                            ),
-                        )
-                    }
-                }
-            },
-        )
-    }
-    val tutor = remember(sessionToken) { BffTutorClient(sessionTokenProvider = { sessionToken }) }
-    val presenter = remember(levelIdRaw, sessionToken) {
-        ExercisePresenter(
-            curriculum = curriculum,
-            math = MathEvaluationEngine(),
-            tutor = tutor,
-            progress = savingProgress,
-            avatar = NoopAvatarController(),
-            voice = NoopVoiceOutput(),
-            conversation = VoiceConversationPresenter(
-                speechInput = NoopSpeechInput(),
-                voiceOutput = NoopVoiceOutput(),
-                avatar = NoopAvatarController(),
-                tutor = tutor,
-            ),
-            scope = scope,
-        )
-    }
-
-    LaunchedEffect(levelIdRaw) {
-        presenter.load(levelIdRaw)
-    }
-
-    LessonScreen(
-        presenter = presenter,
-        levelIdRaw = levelIdRaw,
-        onBack = onBack,
-        onSettings = { },
-        onOpenLab = { },
-        exerciseStage = { _, onObjectTapped, onStageElementTapped, onOpenLab ->
-            ExerciseScreen(
-                presenter = presenter,
-                onOpenLab = onOpenLab,
-                onObjectTapped = onObjectTapped,
-                onStageElementTapped = onStageElementTapped,
-            )
-        },
+private fun HaruAvatarWebSlot(modifier: Modifier) {
+    Box(
+        modifier = modifier.background(Color(0xFF58CC02).copy(alpha = 0.1f))
     )
 }
 
-private class SavingProgressRepository(
-    private val delegate: InMemoryProgressRepository,
-    private val onCompleted: (String) -> Unit,
-) : ProgressRepository {
-    override fun completed(): Set<String> = delegate.completed()
-    override fun isComplete(nodeId: String): Boolean = delegate.isComplete(nodeId)
-    override fun markComplete(nodeId: String) {
-        val wasComplete = delegate.isComplete(nodeId)
-        delegate.markComplete(nodeId)
-        if (!wasComplete) onCompleted(nodeId)
-    }
+@JsFun("(message) => { console.error(message); }")
+private external fun consoleError(message: String)
 
-    override fun reset() = delegate.reset()
-    override fun replaceAll(nodeIds: Collection<String>) = delegate.replaceAll(nodeIds)
-}
 
-private class NoopAvatarController : AvatarController {
-    override fun setEmotion(emotion: HaruEmotion) = Unit
-    override fun setMouthAmplitude(value: Float) = Unit
-    override fun setEyeTarget(x: Float, y: Float) = Unit
-    override fun setListening(active: Boolean) = Unit
-}
 
-private class NoopVoiceOutput : VoiceOutput {
-    override fun speak(text: String, emotion: HaruEmotion, onAmplitude: (Float) -> Unit, onDone: () -> Unit) {
-        onAmplitude(0f)
-        onDone()
-    }
 
-    override fun stop() = Unit
 
-    override fun playTest(onAmplitude: (Float) -> Unit, onDone: () -> Unit) {
-        onAmplitude(0f)
-        onDone()
-    }
-
-    override fun speakReply(raw: String, onAmplitude: (Float) -> Unit, onDone: () -> Unit) {
-        onAmplitude(0f)
-        onDone()
-    }
-}
-
-private class NoopSpeechInput : SpeechInput {
-    override val available: Boolean = false
-    override fun startListening() = Unit
-    override fun amplitude(): Float = 0f
-    override suspend fun stopAndTranscribe(): SpeechResult = SpeechResult(null, "Microfono no disponible en web.")
-    override suspend fun awaitTranscript(): SpeechResult = stopAndTranscribe()
-    override fun close() = Unit
-}
 

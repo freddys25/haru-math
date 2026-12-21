@@ -1,21 +1,26 @@
-package com.haru.math.ui.screens
+﻿package com.haru.math.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -43,14 +48,14 @@ import com.haru.math.ui.components.board.BalanceScaleBoard
 import com.haru.math.ui.components.board.ObjectsCountBoard
 import com.haru.math.ui.graphics.HaruBlue
 import com.haru.math.ui.graphics.HaruGreen
+import com.haru.math.ui.layout.HaruWindowSize
+import com.haru.math.ui.layout.haruWindowSize
 import com.haru.math.ui.theme.HaruDimens
 import com.haru.math.ui.theme.HaruType
 
 /**
- * Clase conversacional de tres zonas fijas para las misiones N1 y N2.
- *
- * La raiz es una Columna con insets seguros; no hay cajas flotantes ni widgets
- * superpuestos. El avatar real se inyecta desde Android en [haruAvatarSlot].
+ * Clase conversacional. COMPACT preserva el layout validado en Android.
+ * EXPANDED/MEDIUM usan contenedor centrado y, en PC, dos columnas.
  */
 @Composable
 fun ConversationalClassScreen(
@@ -67,213 +72,318 @@ fun ConversationalClassScreen(
     var draft by remember { mutableStateOf("") }
     val completed = state.isCompleted || state.stage == LessonStage.MASTERED
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.displayCutout)
             .padding(horizontal = HaruDimens.ScreenHorizontal, vertical = HaruDimens.SpaceMd),
-        verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(168.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(HaruDimens.SpaceMd),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Clase con Haru",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontSize = HaruType.Title,
-                )
-                Text(
-                    text = state.haruSubtitle,
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Start,
-                )
-                Spacer(Modifier.height(HaruDimens.SpaceXs))
-                Text(
-                    text = "Reto ${state.currentStepIndex + 1} de ${state.totalSteps}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Spacer(Modifier.height(HaruDimens.SpaceXs))
-                StepDots(current = state.currentStepIndex, total = state.totalSteps)
-                Text(
-                    text = voiceLabel(state.voicePhase),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
+        val sizeClass = haruWindowSize(maxWidth)
+        val maxContent = when (sizeClass) {
+            HaruWindowSize.EXPANDED -> 1140.dp
+            HaruWindowSize.MEDIUM -> 720.dp
+            HaruWindowSize.COMPACT -> maxWidth
+        }
+
+        if (sizeClass == HaruWindowSize.EXPANDED) {
+            Row(
+                modifier = Modifier.fillMaxWidth().widthIn(max = maxContent).fillMaxHeight(),
+                horizontalArrangement = Arrangement.spacedBy(HaruDimens.SpaceLg),
+            ) {
+                Column(
+                    modifier = Modifier.weight(0.38f).fillMaxHeight().verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
+                ) {
+                    ClassHeader(state = state, haruAvatarSlot = haruAvatarSlot)
+                    InstructionCard(state = state)
+                    VoiceAndHintCard(state = state)
+                }
+                Column(
+                    modifier = Modifier.weight(0.62f).fillMaxHeight(),
+                    verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
+                ) {
+                    BoardArea(state = state, presenter = presenter, modifier = Modifier.weight(1f))
+                    ActionArea(
+                        state = state,
+                        completed = completed,
+                        draft = draft,
+                        onDraftChange = { draft = it },
+                        onCheckBoard = { onCheckBoard(draft); draft = "" },
+                        onVoiceRequested = onVoiceRequested,
+                        onRepeatRequested = onRepeatRequested,
+                        onBack = onBack,
+                        onNextLevel = onNextLevel,
+                    )
+                }
+            }
+        } else {
+            val contentModifier = if (sizeClass == HaruWindowSize.MEDIUM) {
+                Modifier.fillMaxWidth().widthIn(max = maxContent)
+            } else {
+                Modifier.fillMaxWidth()
+            }
+            Column(
+                modifier = contentModifier,
+                verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
+            ) {
+                ClassHeader(state = state, haruAvatarSlot = haruAvatarSlot)
+                InstructionCard(state = state)
+                BoardArea(state = state, presenter = presenter, modifier = Modifier.weight(1f))
+                ActionArea(
+                    state = state,
+                    completed = completed,
+                    draft = draft,
+                    onDraftChange = { draft = it },
+                    onCheckBoard = { onCheckBoard(draft); draft = "" },
+                    onVoiceRequested = onVoiceRequested,
+                    onRepeatRequested = onRepeatRequested,
+                    onBack = onBack,
+                    onNextLevel = onNextLevel,
                 )
             }
-            haruAvatarSlot(Modifier.size(width = 132.dp, height = 156.dp))
+        }
+    }
+}
+
+@Composable
+private fun ClassHeader(
+    state: com.haru.math.presentation.ConversationalClassUiState,
+    haruAvatarSlot: @Composable (Modifier) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(168.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(HaruDimens.SpaceMd),
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Clase con Haru",
+                style = MaterialTheme.typography.titleLarge,
+                fontSize = HaruType.Title,
+            )
+            Text(
+                text = state.haruSubtitle,
+                style = MaterialTheme.typography.bodyMedium,
+                textAlign = TextAlign.Start,
+            )
+            Spacer(Modifier.height(HaruDimens.SpaceXs))
+            Text(
+                text = "Reto ${state.currentStepIndex + 1} de ${state.totalSteps}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Spacer(Modifier.height(HaruDimens.SpaceXs))
+            StepDots(current = state.currentStepIndex, total = state.totalSteps)
+            Text(
+                text = voiceLabel(state.voicePhase),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        haruAvatarSlot(Modifier.size(width = 132.dp, height = 156.dp))
+    }
+}
+
+@Composable
+private fun InstructionCard(state: com.haru.math.presentation.ConversationalClassUiState) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D6)),
+    ) {
+        Column(modifier = Modifier.padding(HaruDimens.SpaceMd)) {
+            Text(
+                text = state.currentInstruction.ifBlank { state.instructionShort },
+                style = MaterialTheme.typography.titleMedium,
+                fontSize = HaruType.Subtitle,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            val feedback = state.lastStepFeedback?.takeIf { it.isNotBlank() }
+            if (feedback != null) {
+                Text(
+                    text = feedback,
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.fillMaxWidth(),
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceAndHintCard(state: com.haru.math.presentation.ConversationalClassUiState) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+    ) {
+        Column(modifier = Modifier.padding(HaruDimens.SpaceMd), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(text = "Guia de voz", style = MaterialTheme.typography.labelLarge)
+            Text(text = voiceLabel(state.voicePhase), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
+            Text(text = "Puedes hablar, repetir o responder con texto.", style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+private fun BoardArea(
+    state: com.haru.math.presentation.ConversationalClassUiState,
+    presenter: ConversationalClassPresenter,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
+    ) {
+        when (state.mission?.boardType) {
+            MissionBoardType.OBJECTS_COUNT -> ObjectsCountBoard(
+                objectCount = state.objectCount,
+                countedIndices = state.countedIndices,
+                theme = state.boardTheme,
+                highlightIndices = state.highlightIndices,
+                instruction = state.currentInstruction,
+                onObjectTapped = presenter::onObjectTapped,
+            )
+
+            MissionBoardType.BALANCE_SCALE -> BalanceScaleBoard(
+                leftCount = state.leftCount,
+                rightCount = state.rightCount,
+                instruction = state.currentInstruction,
+                onBalanceStep = presenter::onBalanceStep,
+            )
+
+            else -> Unit
         }
 
         Card(
             modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF4D6)),
+            colors = CardDefaults.cardColors(containerColor = Color.White),
         ) {
             Column(modifier = Modifier.padding(HaruDimens.SpaceMd)) {
                 Text(
-                    text = state.currentInstruction.ifBlank { state.instructionShort },
-                    style = MaterialTheme.typography.titleMedium,
-                    fontSize = HaruType.Subtitle,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
+                    text = "Conversacion",
+                    style = MaterialTheme.typography.labelLarge,
                 )
-                val feedback = state.lastStepFeedback?.takeIf { it.isNotBlank() }
-                if (feedback != null) {
+                val recent = state.history.takeLast(4)
+                recent.forEach { turn ->
                     Text(
-                        text = feedback,
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center,
+                        text = "${turn.role}: ${turn.text}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+                if (state.statusMessage.isNotBlank()) {
+                    Text(
+                        text = state.statusMessage,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
                     )
                 }
             }
         }
+    }
+}
 
-        Column(
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
-        ) {
-            when (state.mission?.boardType) {
-                MissionBoardType.OBJECTS_COUNT -> ObjectsCountBoard(
-                    objectCount = state.objectCount,
-                    countedIndices = state.countedIndices,
-                    theme = state.boardTheme,
-                    highlightIndices = state.highlightIndices,
-                    instruction = state.currentInstruction,
-                    onObjectTapped = presenter::onObjectTapped,
-                )
-
-                MissionBoardType.BALANCE_SCALE -> BalanceScaleBoard(
-                    leftCount = state.leftCount,
-                    rightCount = state.rightCount,
-                    instruction = state.currentInstruction,
-                    onBalanceStep = presenter::onBalanceStep,
-                )
-
-                else -> Unit
-            }
-
-            Card(
+@Composable
+private fun ActionArea(
+    state: com.haru.math.presentation.ConversationalClassUiState,
+    completed: Boolean,
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    onCheckBoard: () -> Unit,
+    onVoiceRequested: () -> Unit,
+    onRepeatRequested: () -> Unit,
+    onBack: () -> Unit,
+    onNextLevel: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
+    ) {
+        if (completed) {
+            CompletionCard(
+                message = state.lastHaruMessage.ifBlank { state.haruSubtitle },
+                canContinue = state.nextLevelId != null,
+                onNextLevel = onNextLevel,
+                onBackToMap = onBack,
+            )
+        } else {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = onDraftChange,
+                label = { Text("Responde a Haru (opcional)") },
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color.White),
+                maxLines = 2,
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.padding(HaruDimens.SpaceMd)) {
-                    Text(
-                        text = "Conversacion",
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    val recent = state.history.takeLast(4)
-                    recent.forEach { turn ->
-                        Text(
-                            text = "${turn.role}: ${turn.text}",
-                            style = MaterialTheme.typography.bodySmall,
+                Button(
+                    onClick = onCheckBoard,
+                    modifier = Modifier
+                        .defaultMinSize(
+                            minWidth = HaruDimens.TouchTarget,
+                            minHeight = HaruDimens.TouchTarget,
                         )
-                    }
-                    if (state.statusMessage.isNotBlank()) {
-                        Text(
-                            text = state.statusMessage,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                        .weight(1f),
+                    enabled = !state.isLoading && !state.isSavingProgress,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text(text = "\u00A1Listo!", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onVoiceRequested,
+                    modifier = Modifier
+                        .defaultMinSize(
+                            minWidth = HaruDimens.TouchTarget,
+                            minHeight = HaruDimens.TouchTarget,
                         )
-                    }
+                        .weight(1f),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text(text = "Hablar", maxLines = 1)
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(
+                    onClick = onRepeatRequested,
+                    modifier = Modifier
+                        .defaultMinSize(
+                            minWidth = HaruDimens.TouchTarget,
+                            minHeight = HaruDimens.TouchTarget,
+                        )
+                        .weight(1f),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text(text = "Repetir", maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onBack,
+                    modifier = Modifier
+                        .defaultMinSize(
+                            minWidth = HaruDimens.TouchTarget,
+                            minHeight = HaruDimens.TouchTarget,
+                        )
+                        .weight(1f),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                ) {
+                    Text(text = "Salir", maxLines = 1)
                 }
             }
         }
-
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
-        ) {
-            if (completed) {
-                CompletionCard(
-                    message = state.lastHaruMessage.ifBlank { state.haruSubtitle },
-                    canContinue = state.nextLevelId != null,
-                    onNextLevel = onNextLevel,
-                    onBackToMap = onBack,
-                )
-            } else {
-                OutlinedTextField(
-                    value = draft,
-                    onValueChange = { draft = it },
-                    label = { Text("Responde a Haru (opcional)") },
-                    modifier = Modifier.fillMaxWidth(),
-                    maxLines = 2,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Button(
-                        onClick = {
-                            onCheckBoard(draft)
-                            draft = ""
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(
-                                minWidth = HaruDimens.TouchTarget,
-                                minHeight = HaruDimens.TouchTarget,
-                            )
-                            .weight(1f),
-                        enabled = !state.isLoading && !state.isSavingProgress,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                    ) {
-                        Text(text = "¡Listo!", maxLines = 1)
-                    }
-                    OutlinedButton(
-                        onClick = onVoiceRequested,
-                        modifier = Modifier
-                            .defaultMinSize(
-                                minWidth = HaruDimens.TouchTarget,
-                                minHeight = HaruDimens.TouchTarget,
-                            )
-                            .weight(1f),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                    ) {
-                        Text(text = "Hablar", maxLines = 1)
-                    }
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedButton(
-                        onClick = onRepeatRequested,
-                        modifier = Modifier
-                            .defaultMinSize(
-                                minWidth = HaruDimens.TouchTarget,
-                                minHeight = HaruDimens.TouchTarget,
-                            )
-                            .weight(1f),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                    ) {
-                        Text(text = "Repetir", maxLines = 1)
-                    }
-                    OutlinedButton(
-                        onClick = onBack,
-                        modifier = Modifier
-                            .defaultMinSize(
-                                minWidth = HaruDimens.TouchTarget,
-                                minHeight = HaruDimens.TouchTarget,
-                            )
-                            .weight(1f),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
-                    ) {
-                        Text(text = "Salir", maxLines = 1)
-                    }
-                }
-            }
-            if (state.isSavingProgress && !completed) {
-                Text(
-                    text = "Guardando progreso...",
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center,
-                )
-            }
+        if (state.isSavingProgress && !completed) {
+            Text(
+                text = "Guardando progreso...",
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.fillMaxWidth(),
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
@@ -314,7 +424,7 @@ private fun CompletionCard(
             verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
         ) {
             Text(
-                text = "¡Nivel completado!",
+                text = "Nivel completado!",
                 style = MaterialTheme.typography.titleLarge,
                 fontSize = HaruType.Title,
                 textAlign = TextAlign.Center,
@@ -348,3 +458,4 @@ private fun voiceLabel(phase: ClassVoicePhase): String = when (phase) {
     ClassVoicePhase.THINKING -> "Haru esta pensando"
     ClassVoicePhase.SPEAKING -> "Haru esta hablando"
 }
+

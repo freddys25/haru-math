@@ -1,4 +1,4 @@
-package com.haru.math.server
+﻿package com.haru.math.server
 
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.*
@@ -30,7 +30,7 @@ private fun configuredOrigins(): Set<String> {
 }
 
 /**
- * Lista blanca acotada: orígenes configurados explícitamente, previewsHTTPS del
+ * Lista blanca acotada: orÃ­genes configurados explÃ­citamente, previewsHTTPS del
  * proyecto en Vercel y, solo sin lista restrictiva, localhost de desarrollo.
  */
 private fun isAllowedOrigin(origin: String): Boolean {
@@ -65,6 +65,7 @@ fun Application.configurePlugins() {
         allowHeader("X-Haru-Session")
         allowHeader("x-haru-tts-cache")
         exposeHeader("X-Haru-Tts-Cache")
+        allowNonSimpleContentTypes = true
     }
     install(CallLogging) {
         level = Level.INFO
@@ -98,3 +99,4 @@ fun Application.configurePlugins() {
         }
     }
 }
+

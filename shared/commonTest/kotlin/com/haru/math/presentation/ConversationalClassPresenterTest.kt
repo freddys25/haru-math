@@ -332,6 +332,57 @@ class ConversationalClassPresenterTest {
         assertFalse(presenter.state.value.isLoading)
     }
 
+    @Test
+    fun web_blank_listo_advances_first_step_in_n1_and_n2_when_tutor_fails() = runTest {
+        val presenter = ConversationalClassPresenter(FakeTutor(throwError = true), FakeProgress())
+
+        presenter.start("1.1")
+        repeat(3) { index -> presenter.onObjectTapped(index) }
+        presenter.submitBoardCheck("")
+
+        assertEquals(1, presenter.state.value.currentStepIndex)
+        assertEquals(4, presenter.state.value.objectCount)
+        assertFalse(presenter.state.value.isLoading)
+        assertFalse(presenter.state.value.isCompleted)
+
+        presenter.start("2.1")
+        val target = checkNotNull(presenter.state.value.currentStep?.targetCount)
+        presenter.onBalanceChanged(target, target)
+        presenter.submitBoardCheck("")
+
+        assertEquals(1, presenter.state.value.currentStepIndex)
+        val nextStep = checkNotNull(presenter.state.value.currentStep)
+        assertEquals(nextStep.initialLeftCount, presenter.state.value.leftCount)
+        assertEquals(nextStep.initialRightCount, presenter.state.value.rightCount)
+        assertFalse(presenter.state.value.isLoading)
+    }
+
+    @Test
+    fun web_blank_listo_completes_n1_and_n2_without_network() = runTest {
+        val progress = FakeProgress()
+        val presenter = ConversationalClassPresenter(FakeTutor(throwError = true), progress)
+
+        presenter.start("1.1")
+        repeat(3) {
+            val target = checkNotNull(presenter.state.value.currentStep?.targetCount)
+            repeat(target) { index -> presenter.onObjectTapped(index) }
+            presenter.submitBoardCheck("")
+        }
+        assertTrue(presenter.state.value.isCompleted)
+        assertEquals("1.2", presenter.state.value.nextLevelId)
+
+        presenter.start("2.1")
+        repeat(3) {
+            val target = checkNotNull(presenter.state.value.currentStep?.targetCount)
+            presenter.onBalanceChanged(target, target)
+            presenter.submitBoardCheck("")
+        }
+        assertTrue(presenter.state.value.isCompleted)
+        assertEquals("2.2", presenter.state.value.nextLevelId)
+        assertTrue(presenter.saveProgressIfMastered())
+        assertTrue("2.1" in progress.completed)
+    }
+
     private class FakeTutor(
         private val reply: TutorReply = fakeReply(),
         private val throwError: Boolean = false,
