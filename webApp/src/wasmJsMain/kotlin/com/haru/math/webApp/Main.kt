@@ -91,7 +91,7 @@ private fun WebApp() {
                 errorMessage = null
                 isLoading = true
                 scope.launch {
-                    val result = client.register(username, pin)
+                    val result = client.register(username.trim(), pin.trim())
                     result.onSuccess { login ->
                         LocalStorageSession.saveToken(login.token)
                         sessionToken = login.token
@@ -101,8 +101,15 @@ private fun WebApp() {
                         }
                         offlineMode = false
                         route = WebRoute.Map
-                    }.onFailure {
-                        errorMessage = "No se pudo crear la cuenta. El nombre de usuario podria estar en uso."
+                    }.onFailure { err ->
+                        println("[Auth] register failed: ${err::class.simpleName}: ${err.message}")
+                        errorMessage = when (err) {
+                            is com.haru.math.data.BffAuthException.UserAlreadyExists -> "Ese nombre de usuario ya existe. Prueba iniciar sesion o elige otro nombre."
+                            is com.haru.math.data.BffAuthException.InvalidCredentials -> "Datos invalidos. Revisa el usuario y un PIN de 4 a 12 digitos."
+                            is com.haru.math.data.BffAuthException.Network -> "No pudimos conectar con el servidor (red/CSP). Intenta de nuevo."
+                            is com.haru.math.data.BffAuthException.Server -> "No pudimos conectar con el servidor (${err.message}). Intenta de nuevo."
+                            else -> "No pudimos conectar con el servidor. Intenta de nuevo."
+                        }
                     }
                     isLoading = false
                 }
@@ -111,7 +118,7 @@ private fun WebApp() {
                 errorMessage = null
                 isLoading = true
                 scope.launch {
-                    val result = client.login(username, pin)
+                    val result = client.login(username.trim(), pin.trim())
                     result.onSuccess { login ->
                         LocalStorageSession.saveToken(login.token)
                         sessionToken = login.token
@@ -121,8 +128,15 @@ private fun WebApp() {
                         }
                         offlineMode = false
                         route = WebRoute.Map
-                    }.onFailure {
-                        errorMessage = "No pudimos iniciar sesion. Revisa tus datos o usa modo sin cuenta."
+                    }.onFailure { err ->
+                        println("[Auth] login failed: ${err::class.simpleName}: ${err.message}")
+                        errorMessage = when (err) {
+                            is com.haru.math.data.BffAuthException.InvalidCredentials -> "Usuario o PIN incorrecto. Verifica tus datos o pulsa Crear cuenta nueva."
+                            is com.haru.math.data.BffAuthException.UserAlreadyExists -> "Ese nombre de usuario ya existe. Prueba iniciar sesion o elige otro nombre."
+                            is com.haru.math.data.BffAuthException.Network -> "No pudimos conectar con el servidor (red/CSP). Intenta de nuevo."
+                            is com.haru.math.data.BffAuthException.Server -> "No pudimos conectar con el servidor (${err.message}). Intenta de nuevo."
+                            else -> "No pudimos conectar con el servidor. Intenta de nuevo."
+                        }
                     }
                     isLoading = false
                 }
@@ -284,6 +298,7 @@ private fun HaruAvatarWebSlot(modifier: Modifier) {
         modifier = modifier.background(Color(0xFF58CC02).copy(alpha = 0.1f))
     )
 }
+
 
 
 

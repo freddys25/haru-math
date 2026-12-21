@@ -1,4 +1,4 @@
-package com.haru.math.data
+﻿package com.haru.math.data
 
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
@@ -10,6 +10,7 @@ import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.contentType
 import io.ktor.http.isSuccess
@@ -50,7 +51,7 @@ fun createBffHttpClient(engine: HttpClientEngine? = null): HttpClient {
  * Cliente compartido de proceso. Los adaptadores del BFF lo reutilizan y jamas
  * lo cierran por peticion, de modo que las conexiones se reciclan.
  */
-val sharedBffHttpClient: HttpClient by lazy { createBffHttpClient() }
+val sharedBffHttpClient: HttpClient by lazy { createPlatformHttpClient() }
 
 @Serializable
 data class LoginRequest(
@@ -72,6 +73,13 @@ data class UserProgressDto(
     val completedLevels: List<String> = emptyList(),
 )
 
+sealed class BffAuthException(message: String) : Exception(message) {
+    class InvalidCredentials : BffAuthException("HTTP 401: invalid credentials")
+    class UserAlreadyExists : BffAuthException("USER_EXISTS")
+    class Network(message: String) : BffAuthException(message)
+    class Server(status: Int, body: String) : BffAuthException("HTTP_$status:$body")
+}
+
 /**
  * Cliente compartido del BFF para autenticacion y progreso.
  * No contiene secretos y no cierra el HttpClient por peticion.
@@ -83,26 +91,49 @@ class BffHttpClient(
     private val root: String = baseUrl.trimEnd('/')
 
     suspend fun register(username: String, pin: String): Result<LoginResponse> = runCatching {
-        val response = httpClient.post("$root/auth/register") {
-            contentType(ContentType.Application.Json)
-            setBody(LoginRequest(username = username, pin = pin))
+        val safeUser = username.trim()
+        val safePin = pin.trim()
+        val response = try {
+            httpClient.post("$root/auth/register") {
+                contentType(ContentType.Application.Json)
+                setBody(LoginRequest(username = safeUser, pin = safePin))
+            }
+        } catch (t: Throwable) {
+            throw BffAuthException.Network(t.message ?: t::class.simpleName.orEmpty())
         }
-        if (response.status.value == 409) {
-            error("Username already exists")
-        }
-        if (!response.status.isSuccess()) {
-            error("HTTP ${response.status.value}")
+        when (response.status.value) {
+            409 -> throw BffAuthException.UserAlreadyExists()
+            401 -> throw BffAuthException.InvalidCredentials()
+            else -> {
+                if (!response.status.isSuccess()) {
+                    val body = runCatching { response.bodyAsText() }.getOrDefault("")
+                    throw BffAuthException.Server(response.status.value, body.take(120))
+                }
+            }
         }
         response.body<LoginResponse>()
     }
 
     suspend fun login(username: String, pin: String): Result<LoginResponse> = runCatching {
-        val response = httpClient.post("$root/auth/login") {
-            contentType(ContentType.Application.Json)
-            setBody(LoginRequest(username = username, pin = pin))
+        val safeUser = username.trim()
+        val safePin = pin.trim()
+        val response = try {
+            httpClient.post("$root/auth/login") {
+                contentType(ContentType.Application.Json)
+                setBody(LoginRequest(username = safeUser, pin = safePin))
+            }
+        } catch (t: Throwable) {
+            throw BffAuthException.Network(t.message ?: t::class.simpleName.orEmpty())
         }
-        if (!response.status.isSuccess()) {
-            error("HTTP ${response.status.value}")
+        when (response.status.value) {
+            401 -> throw BffAuthException.InvalidCredentials()
+            409 -> throw BffAuthException.UserAlreadyExists()
+            else -> {
+                if (!response.status.isSuccess()) {
+                    val body = runCatching { response.bodyAsText() }.getOrDefault("")
+                    throw BffAuthException.Server(response.status.value, body.take(120))
+                }
+            }
         }
         response.body<LoginResponse>()
     }
@@ -143,3 +174,4 @@ class BffHttpClient(
         const val SESSION_HEADER: String = "X-Haru-Session"
     }
 }
+
