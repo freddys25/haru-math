@@ -141,17 +141,12 @@ private fun WebApp() {
                     isLoading = false
                 }
             },
-            onSkipOffline = {
-                errorMessage = null
-                LocalStorageSession.clearToken()
-                sessionToken = null
+            onOfflineMode = {
                 offlineMode = true
                 route = WebRoute.Map
             },
-            onToggleMode = { isRegisterMode = !isRegisterMode },
             isLoading = isLoading,
             errorMessage = errorMessage,
-            isRegisterMode = isRegisterMode,
         )
         return
     }
@@ -298,6 +293,8 @@ private fun HaruAvatarWebSlot(modifier: Modifier) {
         modifier = modifier.background(Color(0xFF58CC02).copy(alpha = 0.1f))
     )
 }
+
+
 
 
 

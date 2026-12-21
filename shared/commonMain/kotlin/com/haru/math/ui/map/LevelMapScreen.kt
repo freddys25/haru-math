@@ -1,4 +1,4 @@
-package com.haru.math.ui.map
+﻿package com.haru.math.ui.map
 
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -113,7 +113,7 @@ fun LevelMapScreen(
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
             LazyColumn(
                 modifier = Modifier
-                    .widthIn(max = HaruDimens.MapMaxWidth)
+                    .widthIn(max = 960.dp)
                     .fillMaxWidth()
                     .fillMaxHeight(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -211,7 +211,7 @@ fun LevelMapScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(horizontal = HaruDimens.SpaceLg, vertical = HaruDimens.SpaceMd)
-                .widthIn(max = HaruDimens.MapMaxWidth)
+                .widthIn(max = 960.dp)
                 .fillMaxWidth(),
         )
 
@@ -228,7 +228,7 @@ fun LevelMapScreen(
                 },
                 title = {
                     Text(
-                        text = "Guia rapida · Unidad ${unit.theme.index}",
+                        text = "Guia rapida Â· Unidad ${unit.theme.index}",
                         color = HaruInk,
                         fontWeight = FontWeight.ExtraBold,
                     )
@@ -605,7 +605,7 @@ private fun NodeRow(
 
         if (state == NodeVisualState.CURRENT || state == NodeVisualState.AVAILABLE_QA) {
             Text(
-                text = if (state == NodeVisualState.AVAILABLE_QA) "ABRIR QA" else "¡EMPEZAR!",
+                text = if (state == NodeVisualState.AVAILABLE_QA) "ABRIR QA" else "Â¡EMPEZAR!",
                 color = if (state == NodeVisualState.AVAILABLE_QA) Color.White else Color(0xFF7A5A00),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -619,7 +619,7 @@ private fun NodeRow(
         }
 
         Text(
-            text = "N$number · $title",
+            text = "N$number Â· $title",
             color = if (state == NodeVisualState.LOCKED) HaruTextMuted else HaruInk,
             fontSize = HaruType.Caption,
             fontWeight = FontWeight.Bold,
@@ -665,7 +665,7 @@ private fun ContinueCard(
                     text = when {
                         current == null -> "Ya abriste todos los niveles."
                         number == null -> "Buen trabajo."
-                        else -> "N$number · ${nodeTitle(current)}"
+                        else -> "N$number Â· ${nodeTitle(current)}"
                     },
                     color = HaruInk,
                     fontSize = HaruType.Body,
@@ -709,3 +709,4 @@ private fun nodeTitle(node: CurriculumNode): String = when (node) {
     is CurriculumNode.Lab -> node.lab.title
     is CurriculumNode.Chest -> node.chest.title
 }
+

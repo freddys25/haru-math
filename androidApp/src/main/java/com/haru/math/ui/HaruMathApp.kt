@@ -1,4 +1,4 @@
-package com.haru.math.ui
+﻿package com.haru.math.ui
 
 import android.Manifest
 import android.content.Context
@@ -364,7 +364,7 @@ fun HaruMathApp(container: AppContainer) {
                     )
                     classStartedLevel = current.levelId
                     speakClassReply(
-                        container.conversationalClass.sendTeachingTurn("Enséñame esta misión, Haru."),
+                        container.conversationalClass.sendTeachingTurn("EnsÃ©Ã±ame esta misiÃ³n, Haru."),
                         container,
                     )
                 }
@@ -502,16 +502,13 @@ fun HaruMathApp(container: AppContainer) {
                                 }
                             }
                         },
-                        onSkipOffline = {
+                        onOfflineMode = {
                             offlineMode = true
                             loginError = null
                             screen = Screen.Map
                         },
-                        onToggleMode = { isRegisterMode = !isRegisterMode },
                         isLoading = loginLoading,
                         errorMessage = loginError,
-                        isRegisterMode = isRegisterMode,
-                        modifier = Modifier.padding(bottom = 112.dp),
                     )
 
                     Column(
@@ -522,7 +519,7 @@ fun HaruMathApp(container: AppContainer) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Duolingo3DButton(
-                            text = if (checkingVersion) "Verificando..." else "Verificar versión",
+                            text = if (checkingVersion) "Verificando..." else "Verificar versiÃ³n",
                             onClick = { checkVersion(manual = true) },
                             modifier = Modifier.fillMaxWidth(),
                             color = HaruBlue,
@@ -636,7 +633,7 @@ fun HaruMathApp(container: AppContainer) {
             },
         )
 
-        // Se dibuja después del panel: en el laboratorio Haru queda por encima del
+        // Se dibuja despuÃ©s del panel: en el laboratorio Haru queda por encima del
         // velo y de la hoja, en la esquina superior derecha, sin solaparse.
         if (screen !is Screen.Onboarding && screen !is Screen.Conversational) {
             HaruAvatarCornerWidget(
@@ -767,3 +764,4 @@ fun HaruMathApp(container: AppContainer) {
         }
     }
 }
+
