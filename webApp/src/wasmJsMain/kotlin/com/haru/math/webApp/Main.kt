@@ -215,41 +215,72 @@ private fun WebApp() {
                 )
             }
 
+            val speechRms by voiceOutput.speechRms.collectAsState()
+
             LaunchedEffect(current.levelId) {
                 presenter.start(current.levelId, sessionToken)
+                val reply = presenter.sendTeachingTurn("Ensename esta mision, Haru.")
+                if (reply != null) {
+                    presenter.setVoicePhase(com.haru.math.presentation.ClassVoicePhase.SPEAKING)
+                    voiceOutput.speakReply(
+                        raw = reply.text,
+                        onAmplitude = { },
+                        onDone = { presenter.setVoicePhase(com.haru.math.presentation.ClassVoicePhase.IDLE) },
+                    )
+                } else {
+                    presenter.setVoicePhase(com.haru.math.presentation.ClassVoicePhase.IDLE)
+                }
             }
 
             val handleVoiceRequested: () -> Unit = {
                 scope.launch {
+                    presenter.setVoicePhase(com.haru.math.presentation.ClassVoicePhase.LISTENING)
                     speechInput.startListening()
                     val result = speechInput.stopAndTranscribe()
                     val transcript = result.transcript
                     if (transcript?.isNotBlank() == true) {
-                        presenter.submitStudentTurn(transcript)
+                        val reply = presenter.submitStudentTurn(transcript)
+                        if (reply != null) {
+                            presenter.setVoicePhase(com.haru.math.presentation.ClassVoicePhase.SPEAKING)
+                            voiceOutput.speakReply(
+                                raw = reply.text,
+                                onAmplitude = { },
+                                onDone = { presenter.setVoicePhase(com.haru.math.presentation.ClassVoicePhase.IDLE) },
+                            )
+                        } else {
+                            presenter.setVoicePhase(com.haru.math.presentation.ClassVoicePhase.IDLE)
+                        }
+                    } else {
+                        presenter.setVoicePhase(com.haru.math.presentation.ClassVoicePhase.IDLE)
                     }
                 }
             }
-
-            val speechRms by voiceOutput.speechRms.collectAsState()
             ConversationalClassScreen(
                 presenter = presenter,
                 onBack = { route = WebRoute.Map },
                 onCheckBoard = { answer ->
                     scope.launch {
-                        presenter.submitBoardCheck(answer)
+                        val reply = presenter.submitBoardCheck(answer)
+                        if (reply != null) {
+                            presenter.setVoicePhase(com.haru.math.presentation.ClassVoicePhase.SPEAKING)
+                            voiceOutput.speakReply(
+                                raw = reply.text,
+                                onAmplitude = { },
+                                onDone = { presenter.setVoicePhase(com.haru.math.presentation.ClassVoicePhase.IDLE) },
+                            )
+                        }
                     }
                 },
                 onVoiceRequested = handleVoiceRequested,
                 onRepeatRequested = {
                     scope.launch {
-                        val reply = presenter.repeatHaru()
-                        reply?.let {
-                            voiceOutput.speakReply(
-                                raw = it.text,
-                                onAmplitude = { },
-                                onDone = { }
-                            )
-                        }
+                        val reply = presenter.repeatHaru() ?: return@launch
+                        presenter.setVoicePhase(com.haru.math.presentation.ClassVoicePhase.SPEAKING)
+                        voiceOutput.speakReply(
+                            raw = reply.text,
+                            onAmplitude = { },
+                            onDone = { presenter.setVoicePhase(com.haru.math.presentation.ClassVoicePhase.IDLE) },
+                        )
                     }
                 },
                 onNextLevel = {

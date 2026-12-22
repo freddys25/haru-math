@@ -72,6 +72,22 @@ class AIAvatarControllerTest {
     }
 
     @Test
+    fun speechEndWithExactZeroRmsClosesMouthCompletely() {
+        val controller = AIAvatarController()
+        controller.setVoicePhase(AvatarVoicePhase.SPEAKING)
+        controller.setSpeakingAmplitude(0.18f)
+        stepFrames(controller, 30)
+        assertTrue(controller.mouthOpenY > 0.5f)
+
+        // Al terminar el audio, la salida de voz emite exactamente 0f y la fase vuelve a IDLE.
+        controller.setSpeakingAmplitude(0f)
+        controller.setVoicePhase(AvatarVoicePhase.IDLE)
+        stepFrames(controller, 60)
+        assertEquals(0f, controller.mouthOpenY, 0.001f)
+        assertEquals(AvatarVoicePhase.IDLE, controller.currentVoicePhase)
+    }
+
+    @Test
     fun spring1dSmoothsAndConvergesToTarget() {
         val spring = Spring1D()
         spring.snap(0.5f)

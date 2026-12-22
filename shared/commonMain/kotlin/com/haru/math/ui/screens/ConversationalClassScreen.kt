@@ -93,17 +93,25 @@ fun ConversationalClassScreen(
 
         if (sizeClass == HaruWindowSize.EXPANDED) {
             Row(
-                modifier = Modifier.fillMaxWidth().widthIn(max = maxContent).fillMaxHeight(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = maxContent)
+                    .fillMaxHeight()
+                    .padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(HaruDimens.SpaceLg),
             ) {
                 Column(
-                    modifier = Modifier.weight(0.38f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
+                    modifier = Modifier
+                        .weight(0.38f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceXs),
                 ) {
                     ClassHeader(
                         state = state,
                         avatarEmotion = avatarEmotion,
                         speechRms = speechRms,
+                        compactHeight = true,
                     )
                     InstructionCard(state = state)
                     VoiceAndHintCard(state = state)
@@ -112,7 +120,7 @@ fun ConversationalClassScreen(
                     modifier = Modifier.weight(0.62f).fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
                 ) {
-                    BoardArea(state = state, presenter = presenter, modifier = Modifier.weight(1f))
+                    BoardArea(state = state, presenter = presenter, modifier = Modifier.weight(1f), scrollable = true)
                     ActionArea(
                         state = state,
                         completed = completed,
@@ -164,6 +172,7 @@ private fun ClassHeader(
     state: com.haru.math.presentation.ConversationalClassUiState,
     avatarEmotion: AvatarEmotion,
     speechRms: Float,
+    compactHeight: Boolean = false,
 ) {
     // La emoción explicita de la pantalla tiene prioridad; si no se especifica,
     // se deriva del estado del aula para reaccionar en vivo.
@@ -175,7 +184,7 @@ private fun ClassHeader(
         else -> AvatarEmotion.ANIMANDO
     }
     Row(
-        modifier = Modifier.fillMaxWidth().height(168.dp),
+        modifier = Modifier.fillMaxWidth().height(if (compactHeight) 148.dp else 168.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(HaruDimens.SpaceMd),
     ) {
@@ -207,7 +216,10 @@ private fun ClassHeader(
         HaruAvatar25D(
             controller = rememberAvatarController(),
             assets = rememberHaruAvatarAssets(),
-            modifier = Modifier.size(width = 132.dp, height = 156.dp),
+            modifier = Modifier.size(
+                width = if (compactHeight) 116.dp else 132.dp,
+                height = if (compactHeight) 136.dp else 156.dp,
+            ),
             emotion = effectiveEmotion,
             speechRms = speechRms,
         )
@@ -260,9 +272,14 @@ private fun BoardArea(
     state: com.haru.math.presentation.ConversationalClassUiState,
     presenter: ConversationalClassPresenter,
     modifier: Modifier = Modifier,
+    scrollable: Boolean = false,
 ) {
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = if (scrollable) {
+            modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+        } else {
+            modifier.fillMaxWidth()
+        },
         verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
     ) {
         when (state.mission?.boardType) {

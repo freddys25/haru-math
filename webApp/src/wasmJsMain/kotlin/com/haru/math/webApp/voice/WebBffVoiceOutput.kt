@@ -36,6 +36,7 @@ class WebBffVoiceOutput(
     val speechRms: StateFlow<Float> = _speechRms.asStateFlow()
 
     private var speaking: Boolean = false
+    private var playId: Long = 0L
 
     override fun speak(
         text: String,
@@ -43,9 +44,14 @@ class WebBffVoiceOutput(
         onAmplitude: (Float) -> Unit,
         onDone: () -> Unit,
     ) {
-        stop()
+        val id = ++playId
+        // Detiene reproduccion anterior y desbloquea AudioContext durante el gesto del usuario,
+        // antes del await de red de POST /tts.
+        jsUnlockAndStopMp3()
         val clean = text.trim()
         if (clean.isBlank()) {
+            speaking = false
+            _speechRms.value = 0f
             onAmplitude(0f)
             onDone()
             return
@@ -53,14 +59,15 @@ class WebBffVoiceOutput(
         speaking = true
         scope.launch {
             when (val result = bffTtsClient.synthesize(clean, emotion)) {
-                is IOResult.Success -> playBytes(result.data, onAmplitude, onDone)
+                is IOResult.Success -> {
+                    if (id != playId) return@launch
+                    playBytes(id, result.data, onAmplitude, onDone)
+                }
                 is IOResult.Error -> {
+                    if (id != playId) return@launch
                     onError("BFF TTS no disponible: ${result.message}")
                     onFallback()
-                    speaking = false
-                    _speechRms.value = 0f
-                    onAmplitude(0f)
-                    onDone()
+                    finish(id, onAmplitude, onDone)
                 }
             }
         }
@@ -87,34 +94,39 @@ class WebBffVoiceOutput(
     }
 
     @OptIn(ExperimentalEncodingApi::class)
-    private fun playBytes(bytes: ByteArray, onAmplitude: (Float) -> Unit, onDone: () -> Unit) {
+    private fun playBytes(id: Long, bytes: ByteArray, onAmplitude: (Float) -> Unit, onDone: () -> Unit) {
         val base64 = Base64.encode(bytes)
         val started = jsPlayMp3WithAnalyser(
             base64,
             onRms = { rms ->
+                if (id != playId) return@jsPlayMp3WithAnalyser
                 val normalized = rms.coerceIn(0f, 1f)
                 _speechRms.value = normalized
                 onAmplitude(normalized)
             },
             onDone = { ok, err ->
-                speaking = false
-                _speechRms.value = 0f
-                onAmplitude(0f)
+                if (id != playId) return@jsPlayMp3WithAnalyser
                 if (!ok) onFallback()
                 if (!ok && err.isNotBlank()) onError(err)
-                onDone()
+                finish(id, onAmplitude, onDone)
             },
         )
         if (!started) {
-            speaking = false
-            _speechRms.value = 0f
-            onAmplitude(0f)
             onFallback()
-            onDone()
+            finish(id, onAmplitude, onDone)
         }
     }
 
+    private fun finish(id: Long, onAmplitude: (Float) -> Unit, onDone: () -> Unit) {
+        if (id != playId) return
+        speaking = false
+        _speechRms.value = 0f
+        onAmplitude(0f)
+        onDone()
+    }
+
     override fun stop() {
+        playId += 1
         speaking = false
         _speechRms.value = 0f
         jsStopMp3WithAnalyser()
@@ -123,15 +135,60 @@ class WebBffVoiceOutput(
 
 @JsFun(
     """
+    () => {
+        const cleanup = () => {
+            const cur = window.__haruWebAudio;
+            window.__haruWebAudio = null;
+            if (!cur) return;
+            if (cur.timeoutId) { try { clearTimeout(cur.timeoutId); } catch(e) {} }
+            if (cur.rafId) { try { cancelAnimationFrame(cur.rafId); } catch(e) {} }
+            if (cur.source) {
+                try { cur.source.onended = null; } catch(e) {}
+                try { cur.source.stop(); } catch(e) {}
+                try { cur.source.disconnect(); } catch(e) {}
+            }
+            if (cur.analyser) { try { cur.analyser.disconnect(); } catch(e) {} }
+            if (cur.audio) {
+                try { cur.audio.onended = null; cur.audio.onerror = null; cur.audio.pause(); cur.audio.currentTime = 0; } catch(e) {}
+            }
+            if (cur.url) { try { URL.revokeObjectURL(cur.url); } catch(e) {} }
+        };
+        cleanup();
+        try {
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) return;
+            let ctx = window.__haruAudioContext;
+            if (!ctx || ctx.state === 'closed') {
+                ctx = new AudioCtx();
+                window.__haruAudioContext = ctx;
+            }
+            if (ctx.state === 'suspended') {
+                const p = ctx.resume();
+                if (p && p.catch) p.catch(() => {});
+            }
+        } catch (e) {}
+    }
+    """
+)
+private external fun jsUnlockAndStopMp3()
+
+@JsFun(
+    """
     (base64, onRms, onDone) => {
         const cleanup = () => {
             const cur = window.__haruWebAudio;
             window.__haruWebAudio = null;
             if (!cur) return;
+            if (cur.timeoutId) { try { clearTimeout(cur.timeoutId); } catch(e) {} }
             if (cur.rafId) { try { cancelAnimationFrame(cur.rafId); } catch(e) {} }
-            if (cur.source) { try { cur.source.stop(); } catch(e) {} }
+            if (cur.source) {
+                try { cur.source.onended = null; } catch(e) {}
+                try { cur.source.stop(); } catch(e) {}
+                try { cur.source.disconnect(); } catch(e) {}
+            }
+            if (cur.analyser) { try { cur.analyser.disconnect(); } catch(e) {} }
             if (cur.audio) {
-                try { cur.audio.pause(); cur.audio.currentTime = 0; } catch(e) {}
+                try { cur.audio.onended = null; cur.audio.onerror = null; cur.audio.pause(); cur.audio.currentTime = 0; } catch(e) {}
             }
             if (cur.url) { try { URL.revokeObjectURL(cur.url); } catch(e) {} }
         };
@@ -141,8 +198,8 @@ class WebBffVoiceOutput(
         const finish = (ok, err) => {
             if (finished) return;
             finished = true;
-            onRms(0);
-            onDone(ok, err || '');
+            try { onRms(0); } catch(e) {}
+            try { onDone(ok, err || ''); } catch(e) {}
         };
 
         let blob;
@@ -150,20 +207,30 @@ class WebBffVoiceOutput(
         const playFallback = (reason) => {
             try {
                 const audio = new Audio(url);
-                window.__haruWebAudio = { audio, url, rafId: 0 };
-                let fallbackDone = false;
+                let smoothed = 0;
+                let dir = 1;
+                const entry = { audio, url, rafId: 0, timeoutId: 0, fallback: true };
+                window.__haruWebAudio = entry;
+                const tick = () => {
+                    if (finished || window.__haruWebAudio !== entry) return;
+                    // Pulso suave acotado: mantiene movimiento visible en fallback sin analizador real.
+                    smoothed = Math.min(0.35, Math.max(0.08, smoothed + dir * 0.03));
+                    if (smoothed >= 0.35) dir = -1;
+                    if (smoothed <= 0.08) dir = 1;
+                    onRms(smoothed);
+                    entry.rafId = requestAnimationFrame(tick);
+                };
                 const doneFallback = (ok, err) => {
-                    if (fallbackDone) return;
-                    fallbackDone = true;
-                    if (window.__haruWebAudio && window.__haruWebAudio.audio === audio) {
-                        window.__haruWebAudio = null;
-                        try { URL.revokeObjectURL(url); } catch(e) {}
-                    }
+                    if (finished) return;
+                    cleanup();
                     finish(ok, err);
                 };
                 audio.onended = () => doneFallback(true, '');
                 audio.onerror = () => doneFallback(false, reason || 'Error reproduciendo audio en navegador');
+                // Watchdog de seguridad para fallback (30s).
+                entry.timeoutId = setTimeout(() => doneFallback(true, ''), 30000);
                 const p = audio.play();
+                tick();
                 if (p && p.catch) p.catch(() => doneFallback(false, 'Reproduccion bloqueada por el navegador'));
             } catch (e) {
                 try { if (url) URL.revokeObjectURL(url); } catch(e2) {}
@@ -188,39 +255,65 @@ class WebBffVoiceOutput(
                 ctx = new AudioCtx();
                 window.__haruAudioContext = ctx;
             }
-            // Reanudar antes de decodificar: requerido por politicas de autoplay.
-            const ready = (ctx.state === 'suspended') ? ctx.resume() : Promise.resolve();
-            ready.then(() => ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)))
+
+            const resumePromise = (ctx.state === 'suspended')
+                ? Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 400))])
+                : Promise.resolve();
+            resumePromise
+                .catch(() => {})
+                .then(() => ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)))
                 .then((buffer) => {
                     if (finished) return;
-                    const source = ctx.createBufferSource();
-                    source.buffer = buffer;
-                    const analyser = ctx.createAnalyser();
-                    analyser.fftSize = 256;
-                    analyser.smoothingTimeConstant = 0.5;
-                    source.connect(analyser);
-                    analyser.connect(ctx.destination);
-                    const timeData = new Float32Array(analyser.fftSize);
-                    let smoothed = 0;
-                    const entry = { source, analyser, url, rafId: 0 };
-                    window.__haruWebAudio = entry;
-                    const tick = () => {
-                        if (finished || window.__haruWebAudio !== entry) return;
-                        analyser.getFloatTimeDomainData(timeData);
-                        let sum = 0;
-                        for (let i = 0; i < timeData.length; i++) sum += timeData[i] * timeData[i];
-                        const rms = Math.sqrt(sum / timeData.length);
-                        const gated = rms < 0.02 ? 0 : Math.min(1, (rms - 0.02) * 3.2);
-                        smoothed = smoothed * 0.65 + gated * 0.35;
-                        onRms(smoothed);
-                        entry.rafId = requestAnimationFrame(tick);
-                    };
-                    source.onended = () => {
-                        cleanup();
-                        finish(true, '');
-                    };
-                    source.start(0);
-                    tick();
+                    const resumeBeforeStart = (ctx.state === 'suspended')
+                        ? Promise.race([ctx.resume(), new Promise((r) => setTimeout(r, 400))]).catch(() => {})
+                        : Promise.resolve();
+                    return resumeBeforeStart.then(() => {
+                        if (finished) return;
+                        const source = ctx.createBufferSource();
+                        source.buffer = buffer;
+                        const analyser = ctx.createAnalyser();
+                        analyser.fftSize = 256;
+                        analyser.smoothingTimeConstant = 0.5;
+                        source.connect(analyser);
+                        analyser.connect(ctx.destination);
+                        const timeData = new Float32Array(analyser.fftSize);
+                        let smoothed = 0;
+                        const durationMs = (buffer && buffer.duration ? buffer.duration : 0) * 1000;
+                        const watchdogMs = Math.min(120000, Math.max(1500, Math.round(durationMs + 800)));
+                        const entry = { source, analyser, url, rafId: 0, timeoutId: 0 };
+                        window.__haruWebAudio = entry;
+                        entry.timeoutId = setTimeout(() => {
+                            if (finished) return;
+                            cleanup();
+                            finish(true, '');
+                        }, watchdogMs);
+                        const tick = () => {
+                            if (finished || window.__haruWebAudio !== entry) return;
+                            try {
+                                analyser.getFloatTimeDomainData(timeData);
+                                let sum = 0;
+                                for (let i = 0; i < timeData.length; i++) sum += timeData[i] * timeData[i];
+                                const rms = Math.sqrt(sum / timeData.length);
+                                const gated = rms < 0.02 ? 0 : Math.min(1, (rms - 0.02) * 3.2);
+                                smoothed = smoothed * 0.65 + gated * 0.35;
+                                onRms(smoothed);
+                            } catch (e) {}
+                            entry.rafId = requestAnimationFrame(tick);
+                        };
+                        source.onended = () => {
+                            if (finished) return;
+                            cleanup();
+                            finish(true, '');
+                        };
+                        try {
+                            source.start(0);
+                        } catch (e) {
+                            cleanup();
+                            playFallback('No se pudo iniciar audio Web Audio; usando audio estandar');
+                            return;
+                        }
+                        tick();
+                    });
                 })
                 .catch(() => {
                     if (finished) return;
@@ -249,6 +342,22 @@ private external fun jsPlayMp3WithAnalyser(
 @JsFun(
     """
     () => {
+        const cur = window.__haruWebAudio;
+        window.__haruWebAudio = null;
+        if (cur) {
+            if (cur.timeoutId) { try { clearTimeout(cur.timeoutId); } catch(e) {} }
+            if (cur.rafId) { try { cancelAnimationFrame(cur.rafId); } catch(e) {} }
+            if (cur.source) {
+                try { cur.source.onended = null; } catch(e) {}
+                try { cur.source.stop(); } catch(e) {}
+                try { cur.source.disconnect(); } catch(e) {}
+            }
+            if (cur.analyser) { try { cur.analyser.disconnect(); } catch(e) {} }
+            if (cur.audio) {
+                try { cur.audio.onended = null; cur.audio.onerror = null; cur.audio.pause(); cur.audio.currentTime = 0; } catch(e) {}
+            }
+            if (cur.url) { try { URL.revokeObjectURL(cur.url); } catch(e) {} }
+        }
         try {
             const ctx = window.__haruAudioContext;
             if (ctx && ctx.state === 'suspended') {
@@ -256,13 +365,6 @@ private external fun jsPlayMp3WithAnalyser(
                 if (p && p.catch) p.catch(() => {});
             }
         } catch (e) {}
-        const cur = window.__haruWebAudio;
-        window.__haruWebAudio = null;
-        if (!cur) return;
-        if (cur.rafId) { try { cancelAnimationFrame(cur.rafId); } catch(e) {} }
-        if (cur.source) { try { cur.source.stop(); } catch(e) {} }
-        if (cur.audio) { try { cur.audio.pause(); cur.audio.currentTime = 0; } catch(e) {} }
-        if (cur.url) { try { URL.revokeObjectURL(cur.url); } catch(e) {} }
     }
     """
 )
