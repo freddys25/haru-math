@@ -46,6 +46,7 @@ import com.haru.math.presentation.MapViewModel
 import com.haru.math.state.AppContainer
 import com.haru.math.ui.avatar.HaruAvatarCornerWidget
 import com.haru.math.ui.avatar.HaruInteractionState
+import com.haru.math.ui.avatar.toAiAvatarTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import com.haru.math.ui.components.Duolingo3DButton
@@ -245,6 +246,7 @@ fun HaruMathApp(container: AppContainer) {
     val listening by container.avatarController.listening.collectAsState()
     val micRms by container.micRms.collectAsState()
     val avatarEmotion by container.avatarController.emotion.collectAsState()
+    val avatarSpeechRms by container.avatarController.mouthAmplitude.collectAsState()
     val voiceNotice by container.voiceNotice.collectAsState()
     val interactionState = when {
         speaking -> HaruInteractionState.SPEAKING
@@ -588,15 +590,8 @@ fun HaruMathApp(container: AppContainer) {
                             }
                         }
                     },
-                    haruAvatarSlot = { avatarModifier ->
-                        HaruAvatarCornerWidget(
-                            controller = container.avatarController,
-                            interactionState = interactionState,
-                            micRmsLevel = micRms,
-                            onAvatarTapped = startVoice,
-                            modifier = avatarModifier.qaTag("conversational_haru_avatar"),
-                        )
-                    },
+                    avatarEmotion = avatarEmotion.toAiAvatarTarget().emotion,
+                    speechRms = avatarSpeechRms,
                 )
             }
 

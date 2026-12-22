@@ -44,6 +44,10 @@ import com.haru.math.domain.curriculum.MissionBoardType
 import com.haru.math.domain.tutor.LessonStage
 import com.haru.math.presentation.ClassVoicePhase
 import com.haru.math.presentation.ConversationalClassPresenter
+import com.haru.math.ui.avatar.AvatarEmotion
+import com.haru.math.ui.avatar.HaruAvatar25D
+import com.haru.math.ui.avatar.rememberAvatarController
+import com.haru.math.ui.avatar.rememberHaruAvatarAssets
 import com.haru.math.ui.components.board.BalanceScaleBoard
 import com.haru.math.ui.components.board.ObjectsCountBoard
 import com.haru.math.ui.graphics.HaruBlue
@@ -65,8 +69,9 @@ fun ConversationalClassScreen(
     onVoiceRequested: () -> Unit,
     onRepeatRequested: () -> Unit,
     onNextLevel: () -> Unit,
-    haruAvatarSlot: @Composable (Modifier) -> Unit,
     modifier: Modifier = Modifier,
+    avatarEmotion: AvatarEmotion = AvatarEmotion.ANIMANDO,
+    speechRms: Float = 0f,
 ) {
     val state by presenter.state.collectAsState()
     var draft by remember { mutableStateOf("") }
@@ -88,14 +93,26 @@ fun ConversationalClassScreen(
 
         if (sizeClass == HaruWindowSize.EXPANDED) {
             Row(
-                modifier = Modifier.fillMaxWidth().widthIn(max = maxContent).fillMaxHeight(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = maxContent)
+                    .fillMaxHeight()
+                    .padding(vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(HaruDimens.SpaceLg),
             ) {
                 Column(
-                    modifier = Modifier.weight(0.38f).fillMaxHeight().verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
+                    modifier = Modifier
+                        .weight(0.38f)
+                        .fillMaxHeight()
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceXs),
                 ) {
-                    ClassHeader(state = state, haruAvatarSlot = haruAvatarSlot)
+                    ClassHeader(
+                        state = state,
+                        avatarEmotion = avatarEmotion,
+                        speechRms = speechRms,
+                        compactHeight = true,
+                    )
                     InstructionCard(state = state)
                     VoiceAndHintCard(state = state)
                 }
@@ -103,7 +120,7 @@ fun ConversationalClassScreen(
                     modifier = Modifier.weight(0.62f).fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
                 ) {
-                    BoardArea(state = state, presenter = presenter, modifier = Modifier.weight(1f))
+                    BoardArea(state = state, presenter = presenter, modifier = Modifier.weight(1f), scrollable = true)
                     ActionArea(
                         state = state,
                         completed = completed,
@@ -127,7 +144,11 @@ fun ConversationalClassScreen(
                 modifier = contentModifier,
                 verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
             ) {
-                ClassHeader(state = state, haruAvatarSlot = haruAvatarSlot)
+                ClassHeader(
+                    state = state,
+                    avatarEmotion = avatarEmotion,
+                    speechRms = speechRms,
+                )
                 InstructionCard(state = state)
                 BoardArea(state = state, presenter = presenter, modifier = Modifier.weight(1f))
                 ActionArea(
@@ -149,10 +170,21 @@ fun ConversationalClassScreen(
 @Composable
 private fun ClassHeader(
     state: com.haru.math.presentation.ConversationalClassUiState,
-    haruAvatarSlot: @Composable (Modifier) -> Unit,
+    avatarEmotion: AvatarEmotion,
+    speechRms: Float,
+    compactHeight: Boolean = false,
 ) {
+    // La emoción explicita de la pantalla tiene prioridad; si no se especifica,
+    // se deriva del estado del aula para reaccionar en vivo.
+    val effectiveEmotion = when {
+        avatarEmotion != AvatarEmotion.ANIMANDO -> avatarEmotion
+        state.isCompleted || state.stage == LessonStage.MASTERED -> AvatarEmotion.CELEBRANDO
+        state.voicePhase == ClassVoicePhase.SPEAKING -> AvatarEmotion.EXPLICANDO
+        state.voicePhase == ClassVoicePhase.THINKING || state.voicePhase == ClassVoicePhase.LISTENING -> AvatarEmotion.PENSANDO
+        else -> AvatarEmotion.ANIMANDO
+    }
     Row(
-        modifier = Modifier.fillMaxWidth().height(168.dp),
+        modifier = Modifier.fillMaxWidth().height(if (compactHeight) 148.dp else 168.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(HaruDimens.SpaceMd),
     ) {
@@ -181,7 +213,16 @@ private fun ClassHeader(
                 color = MaterialTheme.colorScheme.primary,
             )
         }
-        haruAvatarSlot(Modifier.size(width = 132.dp, height = 156.dp))
+        HaruAvatar25D(
+            controller = rememberAvatarController(),
+            assets = rememberHaruAvatarAssets(),
+            modifier = Modifier.size(
+                width = if (compactHeight) 116.dp else 132.dp,
+                height = if (compactHeight) 136.dp else 156.dp,
+            ),
+            emotion = effectiveEmotion,
+            speechRms = speechRms,
+        )
     }
 }
 
@@ -231,9 +272,14 @@ private fun BoardArea(
     state: com.haru.math.presentation.ConversationalClassUiState,
     presenter: ConversationalClassPresenter,
     modifier: Modifier = Modifier,
+    scrollable: Boolean = false,
 ) {
     Column(
-        modifier = modifier.fillMaxWidth(),
+        modifier = if (scrollable) {
+            modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+        } else {
+            modifier.fillMaxWidth()
+        },
         verticalArrangement = Arrangement.spacedBy(HaruDimens.SpaceSm),
     ) {
         when (state.mission?.boardType) {
