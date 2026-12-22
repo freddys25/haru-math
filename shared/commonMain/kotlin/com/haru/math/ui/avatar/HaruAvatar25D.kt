@@ -1,30 +1,12 @@
 package com.haru.math.ui.avatar
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.withTransform
@@ -53,8 +35,9 @@ data class HaruAvatarAssetSet(
 )
 
 /**
- * Renderizador 2.5D articulado completo (nivel Live2D-like por capas).
- * Soporta el set de 31 piezas de generar_piezas_haru.py y degrada con gracia si faltan piezas.
+ * Renderizador 2.5D articulado compartido (Android + Web/Wasm).
+ * Si se suministran [emotion] o [speechRms], sincroniza el controlador con el
+ * estado de la pantalla; si se omiten, el controlador conserva su propio driver.
  */
 @Composable
 fun HaruAvatar25D(
@@ -62,6 +45,8 @@ fun HaruAvatar25D(
     assets: HaruAvatarAssetSet,
     modifier: Modifier = Modifier,
     onAvatarTapped: () -> Unit = {},
+    emotion: AvatarEmotion? = null,
+    speechRms: Float? = null,
 ) {
     LaunchedEffect(controller) {
         var lastFrameNanos = withFrameNanos { it }
@@ -74,15 +59,22 @@ fun HaruAvatar25D(
         }
     }
 
+    LaunchedEffect(controller, emotion) {
+        if (emotion != null) controller.setEmotion(emotion)
+    }
+    if (speechRms != null) {
+        controller.setSpeakingAmplitude(speechRms)
+    }
+
     val p = assets.parts
     fun part(name: String): AvatarPart? = p[name]
 
-        // Pivotes anatomicos sobre el lienzo maestro 896x1200 (centro horizontal x=448f).
-    // Cuello en la union cabeza-torso, cadera en cintura y hombro izquierdo para gesto.
+    // Pivotes anatómicos sobre el lienzo maestro 896x1200 (centro horizontal x=448f).
     val neckPivot = Offset(448f, assets.canvasHeight * 0.27f)
     val hipPivot = Offset(448f, assets.canvasHeight * 0.52f)
     val gestureShoulderPivot = Offset(assets.canvasWidth * 0.39f, assets.canvasHeight * 0.32f)
-Canvas(modifier = modifier.pointerInput(Unit) { detectTapGestures { onAvatarTapped() } }) {
+
+    Canvas(modifier = modifier.pointerInput(Unit) { detectTapGestures { onAvatarTapped() } }) {
         // Escalar por alto: el viewport es 150x175 y el lienzo 896x1200, así que
         // escalar por ancho recortaba las botas aunque el contenedor recortase.
         val scaleFactor = min(
@@ -97,15 +89,12 @@ Canvas(modifier = modifier.pointerInput(Unit) { detectTapGestures { onAvatarTapp
             controller.mouthOpenY < 0.01f
         val parallaxCap = 2.5.dp.toPx()
         val headShift = if (intentNeutral) 0f else (controller.headAngleX * 1.2f).coerceIn(-parallaxCap, parallaxCap)
-        // Limits hair parallax between cabello_trasero and cabello_frontal to ±2.5dp
-        // so the hair never detaches from the head contour.
         val backHairShift = (-headShift * 0.5f).coerceIn(-parallaxCap, parallaxCap)
 
         withTransform({
             translate(left = offsetX, top = offsetY)
             scale(scaleFactor, scaleFactor, pivot = Offset.Zero)
         }) {
-            // Partes
             val cabelloTrasero = part("haru_cabello_trasero")
             val mechonIzq = part("haru_mechon_izq")
             val mechonDer = part("haru_mechon_der")
@@ -138,7 +127,6 @@ Canvas(modifier = modifier.pointerInput(Unit) { detectTapGestures { onAvatarTapp
             val bocaAbierta = part("haru_boca_abierta")
             val gafas = part("haru_gafas")
 
-            // Capa trasera cabello (detrás de todo)
             cabelloTrasero?.let {
                 withTransform({
                     rotate(controller.hairSwayAngle, pivot = neckPivot)
@@ -146,7 +134,6 @@ Canvas(modifier = modifier.pointerInput(Unit) { detectTapGestures { onAvatarTapp
                 }) { drawPart(it) }
             }
 
-            // Piernas segmentadas
             if (musloIzq != null && botaIzq != null) {
                 withTransform({ rotate(controller.leftThighAngle, pivot = musloIzq.pivotPx()) }) {
                     drawPart(musloIzq)
@@ -160,23 +147,19 @@ Canvas(modifier = modifier.pointerInput(Unit) { detectTapGestures { onAvatarTapp
                 }
             }
 
-            // Nodo pelvis/cintura con respiración
             withTransform({
                 translate(top = controller.breathOffsetY)
                 rotate(controller.hipAngle, pivot = hipPivot)
             }) {
-                // Faldas traseras/laterales con física independiente
                 faldaIzq?.let { withTransform({ rotate(controller.skirtLeftSway, pivot = it.pivotPx()) }) { drawPart(it) } }
                 faldaDer?.let { withTransform({ rotate(controller.skirtRightSway, pivot = it.pivotPx()) }) { drawPart(it) } }
                 faldaFront?.let { withTransform({ rotate(controller.skirtFrontSway, pivot = it.pivotPx()) }) { drawPart(it) } }
                 cadera?.let { drawPart(it) }
 
-                // Torso
                 withTransform({ rotate(controller.torsoAngle, pivot = hipPivot) }) {
                     torso?.let { drawPart(it) }
                     hombreras?.let { withTransform({ rotate(controller.shoulderPadSway, pivot = it.pivotPx()) }) { drawPart(it) } }
 
-                    // Brazo izq: hombro -> codo -> mano
                     brazoIzqSup?.let { sup ->
                         withTransform({ rotate(controller.leftShoulderAngle, pivot = gestureShoulderPivot) }) {
                             drawPart(sup)
@@ -188,7 +171,6 @@ Canvas(modifier = modifier.pointerInput(Unit) { detectTapGestures { onAvatarTapp
                             }
                         }
                     }
-                    // Brazo der: hombro -> codo -> mano
                     brazoDerSup?.let { sup ->
                         withTransform({ rotate(controller.rightShoulderAngle, pivot = sup.pivotPx()) }) {
                             drawPart(sup)
@@ -203,7 +185,6 @@ Canvas(modifier = modifier.pointerInput(Unit) { detectTapGestures { onAvatarTapp
 
                     cuello?.let { drawPart(it) }
 
-                    // Cabeza
                     withTransform({
                         rotate(controller.headAngleZ, pivot = neckPivot)
                         translate(left = headShift)
@@ -211,8 +192,8 @@ Canvas(modifier = modifier.pointerInput(Unit) { detectTapGestures { onAvatarTapp
                         rostro?.let { drawPart(it) }
                         esclerotica?.let { drawPart(it) }
 
-                        // Iris dentro de ojos (paralaje + blink por escala de párpados)
-                        val eyeCenterY = esclerotica?.let { it.posY + it.designHeight / 2f } ?: (irisIzq?.let { it.posY + it.designHeight / 2f } ?: 0f)
+                        val eyeCenterY = esclerotica?.let { it.posY + it.designHeight / 2f }
+                            ?: (irisIzq?.let { it.posY + it.designHeight / 2f } ?: 0f)
                         withTransform({
                             translate(left = controller.pupilOffset.x * 7f + headShift * 0.25f, top = controller.pupilOffset.y * 5f)
                         }) {
@@ -223,7 +204,6 @@ Canvas(modifier = modifier.pointerInput(Unit) { detectTapGestures { onAvatarTapp
                             withTransform({ scale(1f, controller.eyeOpenY, pivot = Offset(assets.canvasWidth * 0.5f, eyeCenterY)) }) { drawPart(it) }
                         }
 
-                        // Cejas independientes
                         cejaIzq?.let {
                             withTransform({
                                 translate(left = headShift * 0.2f, top = controller.cejaIzqY + controller.browOffsetY)
@@ -237,7 +217,6 @@ Canvas(modifier = modifier.pointerInput(Unit) { detectTapGestures { onAvatarTapp
                             }) { drawPart(it) }
                         }
 
-                        // Boca
                         withTransform({ translate(left = headShift * 0.3f) }) {
                             if (controller.mouthOpenY < 0.15f) bocaCerrada?.let { drawPart(it) }
                             else bocaAbierta?.let { mo ->
@@ -248,7 +227,6 @@ Canvas(modifier = modifier.pointerInput(Unit) { detectTapGestures { onAvatarTapp
 
                         gafas?.let { withTransform({ translate(left = headShift * 0.55f) }) { drawPart(it) } }
 
-                        // Mechones laterales + flequillo (física independiente)
                         mechonIzq?.let { withTransform({ rotate(controller.hairSideLSway * 0.35f, pivot = it.pivotPx()); translate(left = headShift * 0.45f) }) { drawPart(it) } }
                         mechonDer?.let { withTransform({ rotate(controller.hairSideRSway * 0.35f, pivot = it.pivotPx()); translate(left = headShift * 0.45f) }) { drawPart(it) } }
                         flequillo?.let { withTransform({ rotate(controller.hairSwayAngle * 0.20f, pivot = it.pivotPx()); translate(left = headShift * 0.65f) }) { drawPart(it) } }
@@ -271,5 +249,3 @@ private fun DrawScope.drawPart(part: AvatarPart) {
         dstSize = IntSize(part.designWidth, part.designHeight),
     )
 }
-
-/** Pantalla de prueba: emociones, gestos, voz RMS, lookAt por tap. */

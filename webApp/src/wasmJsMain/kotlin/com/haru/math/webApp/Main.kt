@@ -17,6 +17,7 @@ import com.haru.math.domain.progress.InMemoryProgressRepository
 import com.haru.math.presentation.ConversationalClassPresenter
 import com.haru.math.presentation.MapViewModel
 import com.haru.math.presentation.OnboardingUiState
+import com.haru.math.ui.avatar.AvatarEmotion
 import com.haru.math.ui.map.LevelMapScreen
 import com.haru.math.ui.onboarding.ParentalSettingsScreen
 import com.haru.math.ui.screens.ConversationalClassScreen
@@ -229,6 +230,7 @@ private fun WebApp() {
                 }
             }
 
+            val speechRms by voiceOutput.speechRms.collectAsState()
             ConversationalClassScreen(
                 presenter = presenter,
                 onBack = { route = WebRoute.Map },
@@ -278,21 +280,14 @@ private fun WebApp() {
                         route = WebRoute.Map
                     }
                 },
-                haruAvatarSlot = { modifier ->
-                    HaruAvatarWebSlot(modifier)
-                },
+                avatarEmotion = AvatarEmotion.ANIMANDO,
+                speechRms = speechRms,
             )
         }
     }
 }
 
-/** Placeholder del avatar en web. */
-@Composable
-private fun HaruAvatarWebSlot(modifier: Modifier) {
-    Box(
-        modifier = modifier.background(Color(0xFF58CC02).copy(alpha = 0.1f))
-    )
-}
+
 
 @JsFun("(message) => { console.error(message); }")
 private external fun consoleError(message: String)

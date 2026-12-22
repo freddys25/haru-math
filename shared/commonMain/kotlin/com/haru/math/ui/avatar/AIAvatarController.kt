@@ -256,8 +256,7 @@ class AIAvatarController {
         }
     }
 
-    /**
-     * Micro-gestos autónomos (parpadeo o respiración sutil) cada 3-6s, solo en
+    /** Micro-gestos autónomos (parpadeo o respiración sutil) cada 3-6s, solo en
      * IDLE y fuera de la ventana de retención de una emoción pedagógica.
      * Nunca sobrescriben emoción, mirada ni postura durante SPEAKING/LISTENING.
      */
@@ -322,11 +321,6 @@ class AIAvatarController {
         rightElbowAngle = lerp(rightElbowAngle, targetRightElbow + armBreath * 0.8f, lerpSpeed)
         leftHandAngle = lerp(leftHandAngle, targetLeftHand, lerpSpeed)
         rightHandAngle = lerp(rightHandAngle, targetRightHand, lerpSpeed)
-
-        leftThighAngle = lerp(leftThighAngle, targetLeftThigh, lerpSpeed)
-        leftBootAngle = lerp(leftBootAngle, targetLeftBoot, lerpSpeed)
-        rightThighAngle = lerp(rightThighAngle, targetRightThigh, lerpSpeed)
-        rightBootAngle = lerp(rightBootAngle, targetRightBoot, lerpSpeed)
 
         val mouthLerp = (dt * 18f).coerceIn(0f, 1f)
         mouthOpenY = lerp(mouthOpenY, targetMouthOpen, mouthLerp)

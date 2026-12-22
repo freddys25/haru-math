@@ -47,14 +47,16 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.haru.math.ui.avatar.AvatarEmotion
+import com.haru.math.ui.avatar.HaruAvatar25D
+import com.haru.math.ui.avatar.rememberAvatarController
+import com.haru.math.ui.avatar.rememberHaruAvatarAssets
 import com.haru.math.ui.components.Duolingo3DButton
-import com.haru.math.ui.components.HaruAvatarBubble
 import com.haru.math.ui.graphics.HaruBlue
 import com.haru.math.ui.graphics.HaruBlueShadow
-import com.haru.math.ui.graphics.HaruFaceMood
 import com.haru.math.ui.graphics.HaruGreen
-import com.haru.math.ui.graphics.HaruInk
 import com.haru.math.ui.graphics.HaruOrange
+import com.haru.math.ui.graphics.HaruInk
 import com.haru.math.ui.graphics.HaruTextMuted
 import com.haru.math.ui.layout.HaruWindowSize
 import com.haru.math.ui.layout.haruWindowSize
@@ -138,7 +140,13 @@ fun LoginScreen(
                         modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
-                        HaruAvatarBubble(size = 84.dp, mood = HaruFaceMood.HAPPY)
+                        HaruAvatar25D(
+                            controller = rememberAvatarController(),
+                            assets = rememberHaruAvatarAssets(),
+                            emotion = AvatarEmotion.ANIMANDO,
+                            speechRms = 0f,
+                            modifier = Modifier.size(width = 84.dp, height = 84.dp)
+                        )
                         Spacer(Modifier.height(12.dp))
                         Text("Bienvenido a Haru Math", fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, color = HaruInk, textAlign = TextAlign.Center)
                         Text("Tu aventura de matematicas te espera", fontSize = 14.sp, color = HaruTextMuted, textAlign = TextAlign.Center)
@@ -152,7 +160,13 @@ fun LoginScreen(
                     modifier = Modifier.fillMaxWidth().widthIn(max = 420.dp).verticalScroll(rememberScrollState()),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    HaruAvatarBubble(size = 88.dp, mood = HaruFaceMood.HAPPY)
+                    HaruAvatar25D(
+                        controller = rememberAvatarController(),
+                        assets = rememberHaruAvatarAssets(),
+                        emotion = AvatarEmotion.ANIMANDO,
+                        speechRms = 0f,
+                        modifier = Modifier.size(width = 88.dp, height = 88.dp)
+                    )
                     Spacer(Modifier.height(12.dp))
                     Text("Bienvenido a Haru Math", fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = HaruInk, textAlign = TextAlign.Center)
                     Text("Aprende matematicas paso a paso con Haru", fontSize = 14.sp, color = HaruTextMuted, textAlign = TextAlign.Center)
@@ -178,7 +192,13 @@ private fun WelcomePanel(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.Center,
         horizontalAlignment = Alignment.Start,
     ) {
-        HaruAvatarBubble(size = 120.dp, mood = HaruFaceMood.HAPPY)
+        HaruAvatar25D(
+            controller = rememberAvatarController(),
+            assets = rememberHaruAvatarAssets(),
+            emotion = AvatarEmotion.ANIMANDO,
+            speechRms = 0f,
+            modifier = Modifier.size(width = 120.dp, height = 120.dp)
+        )
         Spacer(Modifier.height(20.dp))
         Text("Bienvenido a Haru Math", fontSize = 32.sp, fontWeight = FontWeight.ExtraBold, color = HaruInk)
         Spacer(Modifier.height(8.dp))
@@ -277,4 +297,3 @@ private fun LoginForm(
         Text(text = "Usar sin cuenta (este dispositivo)", color = HaruTextMuted, fontSize = 13.sp)
     }
 }
-

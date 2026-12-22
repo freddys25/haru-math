@@ -12,6 +12,11 @@ plugins {
     jacoco
 }
 
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "com.haru.math.shared.resources"
+}
+
 kotlin {
     androidTarget {
         compilations.all {
@@ -49,6 +54,7 @@ kotlin {
                 implementation(compose.foundation)
                 implementation(compose.ui)
                 implementation(compose.material3)
+                implementation(compose.components.resources)
             }
         }
 

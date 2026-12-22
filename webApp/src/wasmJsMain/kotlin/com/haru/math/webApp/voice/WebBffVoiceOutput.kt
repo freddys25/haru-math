@@ -6,19 +6,24 @@ import com.haru.math.domain.tutor.HaruEmotion
 import com.haru.math.domain.tutor.VoiceOutput
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.io.encoding.Base64
 import kotlin.io.encoding.ExperimentalEncodingApi
 
 /**
- * Salida de voz web basada en BFF TTS.
+ * Salida de voz web basada en BFF TTS y Web Audio API.
  *
- * Solicita audio al BFF y lo reproduce en el navegador. Los bytes se envian
- * como base64 (tipo String, soportado por interop wasm) para evitar limites
- * de ByteArray en @JsFun. Si falla, degrada en silencio y notifica fallback.
+ * Decodifica el MP3 del BFF con AudioContext.decodeAudioData y mide la amplitud
+ * real con un AnalyserNode (fftSize 256, getFloatTimeDomainData) en cada frame.
+ * Expone speechRms normalizado 0..1 para el lip-sync del avatar 2.5D.
+ *
+ * Si Web Audio no esta disponible o falla (politicas de autoplay, navegador
+ * sin soporte), degrada a reproduccion <audio> estandar sin romper POST /tts
+ * y manteniendo speechRms en 0f.
  */
 class WebBffVoiceOutput(
     private val bffTtsClient: BffTtsClient = BffTtsClient(),
@@ -27,7 +32,9 @@ class WebBffVoiceOutput(
 ) : VoiceOutput {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private var amplitudeJob: Job? = null
+    private val _speechRms = MutableStateFlow(0f)
+    val speechRms: StateFlow<Float> = _speechRms.asStateFlow()
+
     private var speaking: Boolean = false
 
     override fun speak(
@@ -50,8 +57,9 @@ class WebBffVoiceOutput(
                 is IOResult.Error -> {
                     onError("BFF TTS no disponible: ${result.message}")
                     onFallback()
-                    onAmplitude(0f)
                     speaking = false
+                    _speechRms.value = 0f
+                    onAmplitude(0f)
                     onDone()
                 }
             }
@@ -81,90 +89,181 @@ class WebBffVoiceOutput(
     @OptIn(ExperimentalEncodingApi::class)
     private fun playBytes(bytes: ByteArray, onAmplitude: (Float) -> Unit, onDone: () -> Unit) {
         val base64 = Base64.encode(bytes)
-        val durationMs = jsPlayAudioBase64(base64) { ok, err ->
-            amplitudeJob?.cancel()
-            amplitudeJob = null
+        val started = jsPlayMp3WithAnalyser(
+            base64,
+            onRms = { rms ->
+                val normalized = rms.coerceIn(0f, 1f)
+                _speechRms.value = normalized
+                onAmplitude(normalized)
+            },
+            onDone = { ok, err ->
+                speaking = false
+                _speechRms.value = 0f
+                onAmplitude(0f)
+                if (!ok) onFallback()
+                if (!ok && err.isNotBlank()) onError(err)
+                onDone()
+            },
+        )
+        if (!started) {
             speaking = false
-            onAmplitude(0f)
-            if (!ok && err.isNotBlank()) onError(err)
-            onDone()
-        }
-        if (durationMs <= 0.0) {
-            speaking = false
+            _speechRms.value = 0f
             onAmplitude(0f)
             onFallback()
             onDone()
-            return
-        }
-        amplitudeJob = scope.launch {
-            val total = durationMs.toLong().coerceAtLeast(200L)
-            var elapsed = 0L
-            while (speaking && elapsed < total) {
-                val p = (elapsed.toDouble() / total.toDouble()).coerceIn(0.0, 1.0)
-                val amp = when {
-                    p < 0.2 -> (p * 5.0)
-                    p > 0.8 -> ((1.0 - p) * 5.0)
-                    else -> 1.0
-                }.toFloat().coerceIn(0f, 1f)
-                onAmplitude(amp)
-                delay(50)
-                elapsed += 50
-            }
         }
     }
 
     override fun stop() {
-        amplitudeJob?.cancel()
-        amplitudeJob = null
         speaking = false
-        jsStopAudio()
+        _speechRms.value = 0f
+        jsStopMp3WithAnalyser()
     }
 }
 
 @JsFun(
     """
-    (base64, onDone) => {
+    (base64, onRms, onDone) => {
+        const cleanup = () => {
+            const cur = window.__haruWebAudio;
+            window.__haruWebAudio = null;
+            if (!cur) return;
+            if (cur.rafId) { try { cancelAnimationFrame(cur.rafId); } catch(e) {} }
+            if (cur.source) { try { cur.source.stop(); } catch(e) {} }
+            if (cur.audio) {
+                try { cur.audio.pause(); cur.audio.currentTime = 0; } catch(e) {}
+            }
+            if (cur.url) { try { URL.revokeObjectURL(cur.url); } catch(e) {} }
+        };
+        cleanup();
+
+        let finished = false;
+        const finish = (ok, err) => {
+            if (finished) return;
+            finished = true;
+            onRms(0);
+            onDone(ok, err || '');
+        };
+
+        let blob;
+        let url;
+        const playFallback = (reason) => {
+            try {
+                const audio = new Audio(url);
+                window.__haruWebAudio = { audio, url, rafId: 0 };
+                let fallbackDone = false;
+                const doneFallback = (ok, err) => {
+                    if (fallbackDone) return;
+                    fallbackDone = true;
+                    if (window.__haruWebAudio && window.__haruWebAudio.audio === audio) {
+                        window.__haruWebAudio = null;
+                        try { URL.revokeObjectURL(url); } catch(e) {}
+                    }
+                    finish(ok, err);
+                };
+                audio.onended = () => doneFallback(true, '');
+                audio.onerror = () => doneFallback(false, reason || 'Error reproduciendo audio en navegador');
+                const p = audio.play();
+                if (p && p.catch) p.catch(() => doneFallback(false, 'Reproduccion bloqueada por el navegador'));
+            } catch (e) {
+                try { if (url) URL.revokeObjectURL(url); } catch(e2) {}
+                finish(false, reason || 'Audio web no disponible');
+            }
+        };
+
         try {
             const binary = atob(base64);
             const bytes = new Uint8Array(binary.length);
             for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-            const blob = new Blob([bytes], { type: 'audio/mpeg' });
-            const url = URL.createObjectURL(blob);
-            const audio = new Audio(url);
-            window.__haruAudio = audio;
-            let finished = false;
-            const finish = (ok, err) => {
-                if (finished) return;
-                finished = true;
-                try { URL.revokeObjectURL(url); } catch(e) {}
-                if (window.__haruAudio === audio) window.__haruAudio = null;
-                onDone(ok, err || '');
-            };
-            audio.onended = () => finish(true, '');
-            audio.onerror = () => finish(false, 'Error reproduciendo audio en navegador');
-            const p = audio.play();
-            if (p && p.catch) p.catch(() => finish(false, 'Reproduccion bloqueada por el navegador'));
-            return 2000;
+            blob = new Blob([bytes], { type: 'audio/mpeg' });
+            url = URL.createObjectURL(blob);
+
+            const AudioCtx = window.AudioContext || window.webkitAudioContext;
+            if (!AudioCtx) {
+                playFallback('Web Audio API no disponible; usando audio estandar');
+                return true;
+            }
+            let ctx = window.__haruAudioContext;
+            if (!ctx || ctx.state === 'closed') {
+                ctx = new AudioCtx();
+                window.__haruAudioContext = ctx;
+            }
+            // Reanudar antes de decodificar: requerido por politicas de autoplay.
+            const ready = (ctx.state === 'suspended') ? ctx.resume() : Promise.resolve();
+            ready.then(() => ctx.decodeAudioData(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength)))
+                .then((buffer) => {
+                    if (finished) return;
+                    const source = ctx.createBufferSource();
+                    source.buffer = buffer;
+                    const analyser = ctx.createAnalyser();
+                    analyser.fftSize = 256;
+                    analyser.smoothingTimeConstant = 0.5;
+                    source.connect(analyser);
+                    analyser.connect(ctx.destination);
+                    const timeData = new Float32Array(analyser.fftSize);
+                    let smoothed = 0;
+                    const entry = { source, analyser, url, rafId: 0 };
+                    window.__haruWebAudio = entry;
+                    const tick = () => {
+                        if (finished || window.__haruWebAudio !== entry) return;
+                        analyser.getFloatTimeDomainData(timeData);
+                        let sum = 0;
+                        for (let i = 0; i < timeData.length; i++) sum += timeData[i] * timeData[i];
+                        const rms = Math.sqrt(sum / timeData.length);
+                        const gated = rms < 0.02 ? 0 : Math.min(1, (rms - 0.02) * 3.2);
+                        smoothed = smoothed * 0.65 + gated * 0.35;
+                        onRms(smoothed);
+                        entry.rafId = requestAnimationFrame(tick);
+                    };
+                    source.onended = () => {
+                        cleanup();
+                        finish(true, '');
+                    };
+                    source.start(0);
+                    tick();
+                })
+                .catch(() => {
+                    if (finished) return;
+                    cleanup();
+                    playFallback('Web Audio fallo; usando audio estandar');
+                });
+            return true;
         } catch (e) {
-            onDone(false, 'Audio web no disponible');
-            return 0;
+            cleanup();
+            if (url) {
+                playFallback('Web Audio fallo; usando audio estandar');
+                return true;
+            }
+            finish(false, 'Audio web no disponible');
+            return false;
         }
     }
     """
 )
-private external fun jsPlayAudioBase64(base64: String, onDone: (Boolean, String) -> Unit): Double
+private external fun jsPlayMp3WithAnalyser(
+    base64: String,
+    onRms: (Float) -> Unit,
+    onDone: (Boolean, String) -> Unit,
+): Boolean
 
 @JsFun(
     """
     () => {
         try {
-            if (window.__haruAudio) {
-                window.__haruAudio.pause();
-                window.__haruAudio.currentTime = 0;
-                window.__haruAudio = null;
+            const ctx = window.__haruAudioContext;
+            if (ctx && ctx.state === 'suspended') {
+                const p = ctx.resume();
+                if (p && p.catch) p.catch(() => {});
             }
         } catch (e) {}
+        const cur = window.__haruWebAudio;
+        window.__haruWebAudio = null;
+        if (!cur) return;
+        if (cur.rafId) { try { cancelAnimationFrame(cur.rafId); } catch(e) {} }
+        if (cur.source) { try { cur.source.stop(); } catch(e) {} }
+        if (cur.audio) { try { cur.audio.pause(); cur.audio.currentTime = 0; } catch(e) {} }
+        if (cur.url) { try { URL.revokeObjectURL(cur.url); } catch(e) {} }
     }
     """
 )
-private external fun jsStopAudio()
+private external fun jsStopMp3WithAnalyser()
