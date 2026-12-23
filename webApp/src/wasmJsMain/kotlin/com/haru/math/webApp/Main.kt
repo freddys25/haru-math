@@ -1,4 +1,4 @@
-﻿package com.haru.math.webApp
+package com.haru.math.webApp
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -61,6 +61,8 @@ private fun WebApp() {
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isRegisterMode by remember { mutableStateOf(false) }
+    var showLogout by remember { mutableStateOf(false) }
+    var route by remember { mutableStateOf<WebRoute>(WebRoute.Map) }
 
     val progress = remember { InMemoryProgressRepository() }
     val curriculum = remember { CurriculumRepository(progress) }
@@ -71,7 +73,11 @@ private fun WebApp() {
             scope = scope
         )
     }
-    var route by remember { mutableStateOf<WebRoute>(WebRoute.Map) }
+
+    // Pre-warm Render con /health al arrancar (ignora errores silenciosamente).
+    LaunchedEffect(Unit) {
+        healthCheck()
+    }
 
     // Auto-save progress every 30 seconds when logged in
     LaunchedEffect(sessionToken) {
@@ -185,6 +191,17 @@ private fun WebApp() {
                 onSaveVoiceSettings = {},
                 onLoadVoices = {},
                 onLevelSelected = {},
+                onLogout = {
+                    scope.launch {
+                        val token = sessionToken
+                        if (!token.isNullOrBlank()) {
+                            client.logout(token)
+                        }
+                        LocalStorageSession.clearToken()
+                        sessionToken = null
+                        route = WebRoute.Map
+                    }
+                },
                 onClose = { route = WebRoute.Map },
             )
         }

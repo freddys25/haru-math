@@ -17,6 +17,7 @@ fun ParentalSettingsDialog(
     onDismiss: () -> Unit,
     levels: List<LevelSpec>,
     onOpenLevel: (Int) -> Unit,
+    onLogout: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -44,6 +45,7 @@ fun ParentalSettingsDialog(
                 onLoadVoices = viewModel::loadVoices,
                 onClose = onDismiss,
                 onLevelSelected = {},
+                onLogout = onLogout,
             )
         },
         confirmButton = {},

@@ -228,7 +228,7 @@ fun LevelMapScreen(
                 },
                 title = {
                     Text(
-                        text = "Guia rapida Â· Unidad ${unit.theme.index}",
+                        text = "Guía rápida · Unidad ${unit.theme.index}",
                         color = HaruInk,
                         fontWeight = FontWeight.ExtraBold,
                     )
@@ -605,7 +605,7 @@ private fun NodeRow(
 
         if (state == NodeVisualState.CURRENT || state == NodeVisualState.AVAILABLE_QA) {
             Text(
-                text = if (state == NodeVisualState.AVAILABLE_QA) "ABRIR QA" else "Â¡EMPEZAR!",
+                text = if (state == NodeVisualState.AVAILABLE_QA) "ABRIR QA" else "¡EMPEZAR!",
                 color = if (state == NodeVisualState.AVAILABLE_QA) Color.White else Color(0xFF7A5A00),
                 fontSize = 10.sp,
                 fontWeight = FontWeight.ExtraBold,
@@ -619,7 +619,7 @@ private fun NodeRow(
         }
 
         Text(
-            text = "N$number Â· $title",
+            text = "N$number · $title",
             color = if (state == NodeVisualState.LOCKED) HaruTextMuted else HaruInk,
             fontSize = HaruType.Caption,
             fontWeight = FontWeight.Bold,
@@ -665,7 +665,7 @@ private fun ContinueCard(
                     text = when {
                         current == null -> "Ya abriste todos los niveles."
                         number == null -> "Buen trabajo."
-                        else -> "N$number Â· ${nodeTitle(current)}"
+                        else -> "N$number · ${nodeTitle(current)}"
                     },
                     color = HaruInk,
                     fontSize = HaruType.Body,

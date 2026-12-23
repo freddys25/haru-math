@@ -1,4 +1,4 @@
-﻿package com.haru.math.ui
+package com.haru.math.ui
 
 import android.Manifest
 import android.content.Context
@@ -297,6 +297,13 @@ fun HaruMathApp(container: AppContainer) {
 
     LaunchedEffect(Unit) {
         checkVersion(manual = false)
+        // Pre-warm /health al iniciar (ignora errores de red silenciosamente).
+        try {
+            bffClient.healthCheck().onSuccess { _ -> /* health ok, continue */ }
+            .onFailure { e -> /* ignore network errors on cold start */ }
+        } catch (_: Exception) {
+            // ignore: network may not be available at cold start
+        }
     }
 
     var classVoicePending by remember { mutableStateOf(false) }
@@ -366,7 +373,7 @@ fun HaruMathApp(container: AppContainer) {
                     )
                     classStartedLevel = current.levelId
                     speakClassReply(
-                        container.conversationalClass.sendTeachingTurn("EnsÃ©Ã±ame esta misiÃ³n, Haru."),
+                        container.conversationalClass.sendTeachingTurn("Enséñame esta misión, Haru."),
                         container,
                     )
                 }
@@ -521,7 +528,7 @@ fun HaruMathApp(container: AppContainer) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Duolingo3DButton(
-                            text = if (checkingVersion) "Verificando..." else "Verificar versiÃ³n",
+                            text = if (checkingVersion) "Verificando..." else "Verificar versión",
                             onClick = { checkVersion(manual = true) },
                             modifier = Modifier.fillMaxWidth(),
                             color = HaruBlue,
@@ -630,7 +637,9 @@ fun HaruMathApp(container: AppContainer) {
 
         // Se dibuja despuÃ©s del panel: en el laboratorio Haru queda por encima del
         // velo y de la hoja, en la esquina superior derecha, sin solaparse.
-        if (screen !is Screen.Onboarding && screen !is Screen.Conversational) {
+        // Avatar corner widget: se dibuja en pantallas de juego (Exercise y Lab),
+        // nunca sobre Login ni Mapa donde el avatar ya forma parte de la UI integrada.
+        if (screen is Screen.Exercise || screen is Screen.Lab) {
             HaruAvatarCornerWidget(
                 controller = container.avatarController,
                 interactionState = interactionState,
@@ -663,6 +672,19 @@ fun HaruMathApp(container: AppContainer) {
                             screen = Screen.Exercise(raw)
                         }
                         showSettings = false
+                    }
+                },
+                onLogout = {
+                    appScope.launch {
+                        val token = sessionToken
+                        if (!token.isNullOrBlank()) {
+                            bffClient.logout(token).onFailure {
+                                Log.w("HaruAuth", "Logout failed: ${it.message}")
+                            }
+                        }
+                        sessionToken = null
+                        container.updateSessionToken(null)
+                        screen = Screen.Login
                     }
                 },
             )

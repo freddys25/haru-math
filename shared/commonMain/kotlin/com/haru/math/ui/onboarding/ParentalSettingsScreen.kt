@@ -56,6 +56,7 @@ fun ParentalSettingsScreen(
     onSaveVoiceSettings: () -> Unit,
     onLoadVoices: () -> Unit,
     onLevelSelected: (LevelSpec) -> Unit,
+    onLogout: () -> Unit,
     modifier: Modifier = Modifier,
     onClose: () -> Unit,
 ) {
