@@ -687,6 +687,7 @@ fun HaruMathApp(container: AppContainer) {
                         screen = Screen.Login
                     }
                 },
+                isLoggedIn = !sessionToken.isNullOrBlank(),
             )
         }
 
