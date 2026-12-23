@@ -1,4 +1,4 @@
-﻿package com.haru.math.webApp.voice
+package com.haru.math.webApp.voice
 
 import com.haru.math.data.voice.BffTtsClient
 import com.haru.math.domain.ports.IOResult
@@ -29,6 +29,7 @@ class WebBffVoiceOutput(
     private val bffTtsClient: BffTtsClient = BffTtsClient(),
     private val onError: (String) -> Unit = {},
     private val onFallback: () -> Unit = {},
+    private val modeProvider: () -> com.haru.math.presentation.VoiceMode = { com.haru.math.presentation.VoiceMode.ELEVEN_LABS },
 ) : VoiceOutput {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -48,6 +49,7 @@ class WebBffVoiceOutput(
         // Detiene reproduccion anterior y desbloquea AudioContext durante el gesto del usuario,
         // antes del await de red de POST /tts.
         jsUnlockAndStopMp3()
+        jsStopSystemSpeech()
         val clean = text.trim()
         if (clean.isBlank()) {
             speaking = false
@@ -57,6 +59,24 @@ class WebBffVoiceOutput(
             return
         }
         speaking = true
+        if (modeProvider() == com.haru.math.presentation.VoiceMode.SYSTEM) {
+            val ok = jsSpeakSystem(clean)
+            if (ok) {
+                scope.launch {
+                    var t = 0
+                    while (speaking && id == playId && jsSystemSpeaking()) {
+                        val pulse = 0.12f + ((t % 4) * 0.03f)
+                        _speechRms.value = pulse
+                        onAmplitude(pulse)
+                        t++
+                        kotlinx.coroutines.delay(90)
+                    }
+                    finish(id, onAmplitude, onDone)
+                }
+                return
+            }
+            // Si el navegador no soporta voz del sistema, cae a la ruta neuronal BFF.
+        }
         scope.launch {
             when (val result = bffTtsClient.synthesize(clean, emotion)) {
                 is IOResult.Success -> {
@@ -130,6 +150,7 @@ class WebBffVoiceOutput(
         speaking = false
         _speechRms.value = 0f
         jsStopMp3WithAnalyser()
+        jsStopSystemSpeech()
     }
 }
 
@@ -369,3 +390,53 @@ private external fun jsPlayMp3WithAnalyser(
     """
 )
 private external fun jsStopMp3WithAnalyser()
+
+@JsFun(
+    """
+    (text) => {
+        try {
+            if (!window.speechSynthesis) return false;
+            window.speechSynthesis.cancel();
+            const u = new SpeechSynthesisUtterance(String(text || ''));
+            u.lang = 'es-ES';
+            u.rate = 1.0;
+            u.pitch = 1.05;
+            window.__haruSystemSpeechActive = true;
+            u.onend = () => { window.__haruSystemSpeechActive = false; };
+            u.onerror = () => { window.__haruSystemSpeechActive = false; };
+            window.speechSynthesis.speak(u);
+            return true;
+        } catch (e) {
+            window.__haruSystemSpeechActive = false;
+            return false;
+        }
+    }
+    """
+)
+private external fun jsSpeakSystem(text: String): Boolean
+
+@JsFun(
+    """
+    () => {
+        try {
+            if (window.speechSynthesis) window.speechSynthesis.cancel();
+        } catch (e) {}
+        window.__haruSystemSpeechActive = false;
+    }
+    """
+)
+private external fun jsStopSystemSpeech()
+
+@JsFun(
+    """
+    () => {
+        try {
+            if (window.__haruSystemSpeechActive) return true;
+            return !!(window.speechSynthesis && window.speechSynthesis.speaking);
+        } catch (e) {
+            return false;
+        }
+    }
+    """
+)
+private external fun jsSystemSpeaking(): Boolean

@@ -130,6 +130,17 @@ class BffHttpClient(
         Unit
     }
 
+    suspend fun healthCheck(): Result<Unit> = runCatching {
+        val raw = perform(
+            BffRawRequest(
+                url = "$root/health",
+                method = BffHttpMethod.GET,
+            )
+        )
+        requireSuccess(raw)
+        Unit
+    }
+
     suspend fun getProgress(token: String): Result<UserProgressDto> = runCatching {
         val raw = perform(
             BffRawRequest(

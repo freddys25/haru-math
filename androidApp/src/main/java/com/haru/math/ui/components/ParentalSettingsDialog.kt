@@ -17,6 +17,9 @@ fun ParentalSettingsDialog(
     onDismiss: () -> Unit,
     levels: List<LevelSpec>,
     onOpenLevel: (Int) -> Unit,
+    onLogout: () -> Unit,
+    isLoggedIn: Boolean = true,
+    accountUsername: String? = "Cuenta activa",
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -44,6 +47,9 @@ fun ParentalSettingsDialog(
                 onLoadVoices = viewModel::loadVoices,
                 onClose = onDismiss,
                 onLevelSelected = {},
+                onLogout = onLogout,
+                isLoggedIn = isLoggedIn,
+                accountUsername = accountUsername,
             )
         },
         confirmButton = {},

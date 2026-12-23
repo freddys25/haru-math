@@ -1,4 +1,4 @@
-﻿package com.haru.math.ui.onboarding
+package com.haru.math.ui.onboarding
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -56,8 +56,11 @@ fun ParentalSettingsScreen(
     onSaveVoiceSettings: () -> Unit,
     onLoadVoices: () -> Unit,
     onLevelSelected: (LevelSpec) -> Unit,
+    onLogout: () -> Unit,
     modifier: Modifier = Modifier,
     onClose: () -> Unit,
+    isLoggedIn: Boolean = false,
+    accountUsername: String? = null,
 ) {
     var revealGemini by remember { mutableStateOf(false) }
     var levelMenuOpen by remember { mutableStateOf(false) }
@@ -75,6 +78,43 @@ fun ParentalSettingsScreen(
             style = MaterialTheme.typography.bodyMedium,
             color = Color(0xFF666666),
         )
+        Spacer(Modifier.height(12.dp))
+
+        Card(
+            shape = RoundedCornerShape(18.dp),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFF4FAFF)),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text("Cuenta", style = MaterialTheme.typography.titleLarge)
+                Spacer(Modifier.height(8.dp))
+                if (isLoggedIn) {
+                    val shownUser = accountUsername?.takeIf { it.isNotBlank() } ?: "Sesion activa"
+                    Text(
+                        "Usuario activo: $shownUser",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFF2B4A5A),
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Duolingo3DButton(
+                        text = "Cerrar sesión",
+                        onClick = onLogout,
+                        color = Color(0xFFFF6B6B),
+                        modifier = Modifier.fillMaxWidth(),
+                        height = 48.dp,
+                        fontSize = 15,
+                    )
+                } else {
+                    Text(
+                        "No hay una sesion iniciada.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Color(0xFF666666),
+                    )
+                }
+            }
+        }
+
         Spacer(Modifier.height(12.dp))
 
         // QA Card moved to top - required for quick testing access

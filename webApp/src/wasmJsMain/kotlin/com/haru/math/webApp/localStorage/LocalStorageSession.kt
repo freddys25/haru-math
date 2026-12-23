@@ -11,6 +11,8 @@ import kotlinx.browser.localStorage
  */
 object LocalStorageSession {
     private const val KEY_TOKEN = "haru_session_token"
+    private const val KEY_VOICE_MODE = "haru_voice_mode"
+    private const val KEY_USERNAME = "haru_username"
 
     fun token(): String? = localStorage.getItem(KEY_TOKEN)
 
@@ -20,5 +22,21 @@ object LocalStorageSession {
 
     fun clearToken() {
         localStorage.removeItem(KEY_TOKEN)
+    }
+
+    fun voiceMode(): String? = localStorage.getItem(KEY_VOICE_MODE)
+
+    fun saveVoiceMode(mode: String) {
+        localStorage.setItem(KEY_VOICE_MODE, mode)
+    }
+
+    fun username(): String? = localStorage.getItem(KEY_USERNAME)
+
+    fun saveUsername(username: String) {
+        localStorage.setItem(KEY_USERNAME, username)
+    }
+
+    fun clearUsername() {
+        localStorage.removeItem(KEY_USERNAME)
     }
 }

@@ -1,4 +1,4 @@
-﻿package com.haru.math.webApp
+package com.haru.math.webApp
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -17,6 +17,8 @@ import com.haru.math.domain.progress.InMemoryProgressRepository
 import com.haru.math.presentation.ConversationalClassPresenter
 import com.haru.math.presentation.MapViewModel
 import com.haru.math.presentation.OnboardingUiState
+import com.haru.math.presentation.VoiceMode
+import com.haru.math.domain.session.SessionState
 import com.haru.math.ui.avatar.AvatarEmotion
 import com.haru.math.ui.map.LevelMapScreen
 import com.haru.math.ui.onboarding.ParentalSettingsScreen
@@ -61,6 +63,10 @@ private fun WebApp() {
     var isLoading by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var isRegisterMode by remember { mutableStateOf(false) }
+    var showLogout by remember { mutableStateOf(false) }
+    var route by remember { mutableStateOf<WebRoute>(WebRoute.Map) }
+    var loggedUsername by remember { mutableStateOf(LocalStorageSession.username()) }
+    var voiceMode by remember { mutableStateOf(SessionState.resolveWebVoiceMode(LocalStorageSession.voiceMode())) }
 
     val progress = remember { InMemoryProgressRepository() }
     val curriculum = remember { CurriculumRepository(progress) }
@@ -71,7 +77,11 @@ private fun WebApp() {
             scope = scope
         )
     }
-    var route by remember { mutableStateOf<WebRoute>(WebRoute.Map) }
+
+    // Pre-warm Render con /health al arrancar (ignora errores silenciosamente).
+    LaunchedEffect(Unit) {
+        healthCheck()
+    }
 
     // Auto-save progress every 30 seconds when logged in
     LaunchedEffect(sessionToken) {
@@ -95,6 +105,8 @@ private fun WebApp() {
                     val result = client.register(username.trim(), pin.trim())
                     result.onSuccess { login ->
                         LocalStorageSession.saveToken(login.token)
+                        LocalStorageSession.saveUsername(username.trim())
+                        loggedUsername = username.trim()
                         sessionToken = login.token
                         client.getProgress(login.token).onSuccess { dto ->
                             progress.replaceAll(dto.completedLevels)
@@ -122,6 +134,8 @@ private fun WebApp() {
                     val result = client.login(username.trim(), pin.trim())
                     result.onSuccess { login ->
                         LocalStorageSession.saveToken(login.token)
+                        LocalStorageSession.saveUsername(username.trim())
+                        loggedUsername = username.trim()
                         sessionToken = login.token
                         client.getProgress(login.token).onSuccess { dto ->
                             progress.replaceAll(dto.completedLevels)
@@ -165,7 +179,7 @@ private fun WebApp() {
         }
 
         WebRoute.Settings -> {
-            val settingsState = remember { OnboardingUiState() }
+            val settingsState = remember(voiceMode) { OnboardingUiState(voiceMode = voiceMode) }
             ParentalSettingsScreen(
                 state = settingsState,
                 levels = (1..50).mapNotNull { curriculum.levelSpec(it) },
@@ -178,14 +192,33 @@ private fun WebApp() {
                 onGeminiKey = {},
                 onElevenLabsKey = {},
                 onVoiceId = {},
-                onVoiceMode = {},
+                onVoiceMode = { selected ->
+                    voiceMode = selected
+                    LocalStorageSession.saveVoiceMode(selected.name)
+                },
                 onSaveGeminiSettings = {},
                 onTestConnection = {},
                 onTestVoice = {},
                 onSaveVoiceSettings = {},
                 onLoadVoices = {},
                 onLevelSelected = {},
+                onLogout = {
+                    scope.launch {
+                        val token = sessionToken
+                        if (!token.isNullOrBlank()) {
+                            client.logout(token)
+                        }
+                        LocalStorageSession.clearToken()
+                        LocalStorageSession.clearUsername()
+                        sessionToken = null
+                        loggedUsername = null
+                        offlineMode = false
+                        route = WebRoute.Map
+                    }
+                },
                 onClose = { route = WebRoute.Map },
+                isLoggedIn = !sessionToken.isNullOrBlank(),
+                accountUsername = loggedUsername,
             )
         }
 
@@ -196,6 +229,7 @@ private fun WebApp() {
                     bffTtsClient = bffTtsClient,
                     onError = { message -> println("TTS Error: $message") },
                     onFallback = { /* fallback silencioso */ },
+                    modeProvider = { voiceMode },
                 )
             }
             val presenter = remember(current.levelId, sessionToken) {
